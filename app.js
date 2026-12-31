@@ -1102,14 +1102,11 @@ function restoreExplorer() {
   if (pending) return;
   post("undo");
 }
-tools.innerHTML =
-  '<button id="scopeButton" onclick="launchControls(\'icons\')">' +
-  svg("Explore") +
-  '<span>All icons</span></button><button onclick="launchControls(\'guide\')">' +
-  svg("Info") +
-  'Guide</button><button class="restore" onclick="restoreExplorer()">' +
-  svg("Restore") +
-  "Restore</button>";
+document.getElementById("clearSearch").onclick = () => {
+  query.value = "";
+  query.dispatchEvent(new Event("input"));
+  query.focus();
+};
 // The four dock illustrations are separate from the monochrome toolbar glyphs.
 const dockArt = {
   Explore: `

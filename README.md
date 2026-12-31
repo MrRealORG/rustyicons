@@ -1,4 +1,4 @@
-# Rusty Icons 0.6.1 • Windows x64 experimental build
+# Rusty Icons 0.6.2 • Windows x64 experimental build
 
 Requires Windows 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Files build with local add-on support. Unsigned development build, cross-compiled on Linux. Test in a disposable Windows account before using it on your usual profile. No administrator access required.
 
@@ -12,7 +12,7 @@ Use **All icons** to pick individual items or choose **Folders only**. Click **U
 
 ## Install with the local catalog
 
-1. Extract the outer download. Keep the inner rustyicons-0.6.1-x64.zip intact. Exit Rusty Files completely.
+1. Extract the outer download. Keep the inner rustyicons-0.6.2-x64.zip intact. Exit Rusty Files completely.
 2. Open PowerShell in the extracted folder. Run the following with the location of your Rusty Files executable.
 
        .\Open-Addons.ps1 -RustyFiles "C:\path\to\rustyfiles.exe"
@@ -24,7 +24,7 @@ For standalone testing extract the tagged release ZIP or the inner ZIP to its ow
 
 ## Use
 
-The glass dock floats over the gallery. Hover over an icon to enlarge it or enable reduced motion in Windows to keep the icons still. Ctrl+K focuses search. Ctrl+1 opens Explore, Ctrl+2 Favorites, Ctrl+3 Upload and Ctrl+4 Downloaded. The initial window adapts to the primary display scale. A second instance reports that the first is already open.
+The glass dock floats over the gallery. Hover over an icon to enlarge it or enable reduced motion in Windows to keep the icons still. Ctrl+K focuses search. Use the clear button to reset your search and keep typing. Ctrl+1 opens Explore, Ctrl+2 Favorites, Ctrl+3 Upload and Ctrl+4 Downloaded. The initial window adapts to the primary display scale. A second instance reports that the first is already open.
 
 Explore opens the shared GNOME Look, KDE Store and Pling Full Icon Themes feed (OCS category 132). The bundled snapshot contains 1,302 distinct returned IDs and 570 creator accounts. The service reported 1,305 entries but returned 1,302 across 14 pages. Creator totals count account handles. Hot combines logarithmic download counts, score and update recency relative to the newest entry. It is an app ranking. Latest sorts by update date.
 
