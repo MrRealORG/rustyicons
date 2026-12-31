@@ -173,6 +173,11 @@ pub fn open(root: PathBuf, look: PathBuf) -> Result<(), String> {
         Options {
             title: "Rusty Icons".into(),
             size: (548., 640.),
+            icon: Some(rust_glass::WindowIcon {
+                width: 64,
+                height: 64,
+                rgba: crate::ICON_RGBA.to_vec(),
+            }),
             min_size: Some((390., 410.)),
             ..Default::default()
         },

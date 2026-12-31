@@ -1161,6 +1161,55 @@ document.addEventListener("keydown", (e) => {
     show(Number(e.key) - 1);
   }
 });
+// The standalone web preview has no desktop window to manage.
+if (native) {
+  const bar = document.getElementById("titlebar");
+  const buttons = document.getElementById("caption");
+  const maximize = buttons.querySelector('[data-action="maximize"]');
+  const square = maximize.innerHTML;
+  const send = action => window.ipc.postMessage(action === "close" ? "close" : "frame:" + action);
+  buttons.hidden = false;
+  buttons.onclick = e => {
+    const target = e.target.closest("button");
+    if (target) send(target.dataset.action);
+  };
+  window.frameState = maximized => {
+    document.body.classList.toggle("maximized", maximized);
+    maximize.title = maximized ? "Restore window" : "Maximize";
+    maximize.setAttribute("aria-label", maximize.title);
+    maximize.innerHTML = maximized
+      ? '<svg viewBox="0 0 16 16"><path d="M5 4V2h9v9h-2"/><rect x="2" y="5" width="9" height="9" rx="1.5"/></svg>'
+      : square;
+  };
+  // Begin a native drag only after movement so clicks still reach dblclick.
+  let origin;
+  bar.onpointerdown = e => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    origin = [e.clientX, e.clientY];
+    bar.setPointerCapture(e.pointerId);
+  };
+  bar.onlostpointercapture = () => { origin = null; };
+  bar.onpointermove = e => {
+    if (!origin || !(e.buttons & 1)) return;
+    if (Math.hypot(e.clientX - origin[0], e.clientY - origin[1]) < 4) return;
+    origin = null;
+    bar.releasePointerCapture(e.pointerId);
+    send("move");
+  };
+  bar.ondblclick = e => {
+    if (!e.target.closest("button")) send("maximize");
+  };
+  for (const edge of ["n","s","w","e","nw","ne","sw","se"]) {
+    const grip = document.createElement("div");
+    grip.className = "grip";
+    grip.dataset.edge = edge;
+    grip.style.cursor = edge + "-resize";
+    grip.onpointerdown = e => {
+      if (e.button === 0) send(edge);
+    };
+    document.body.append(grip);
+  }
+}
 if (native) post("ready");
 else {
   document.body.classList.add("preview");

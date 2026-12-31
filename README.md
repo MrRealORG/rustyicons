@@ -1,4 +1,4 @@
-# Rusty Icons 0.6.3 • Windows x64 experimental build
+# Rusty Icons 0.6.4 • Windows x64 experimental build
 
 Requires Windows 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Files build with local add-on support. Unsigned development build, cross-compiled on Linux. Test in a disposable Windows account before using it on your usual profile. No administrator access required.
 
@@ -12,7 +12,7 @@ Use **All icons** to pick individual items or choose **Folders only**. Click **U
 
 ## Install with the local catalog
 
-1. Extract the outer download. Keep the inner rustyicons-0.6.3-x64.zip intact. Exit Rusty Files completely.
+1. Extract the outer download. Keep the inner rustyicons-0.6.4-x64.zip intact. Exit Rusty Files completely.
 2. Open PowerShell in the extracted folder. Run the following with the location of your Rusty Files executable.
 
        .\Open-Addons.ps1 -RustyFiles "C:\path\to\rustyfiles.exe"
@@ -24,7 +24,7 @@ For standalone testing extract the tagged release ZIP or the inner ZIP to its ow
 
 ## Use
 
-The glass dock floats over the gallery. Hover over an icon to enlarge it or enable reduced motion in Windows to keep the icons still. Ctrl+K focuses search. Use the clear button to reset your search and keep typing. Ctrl+1 opens Explore, Ctrl+2 Favorites, Ctrl+3 Upload and Ctrl+4 Downloaded. The initial window adapts to the primary display scale. A second instance reports that the first is already open.
+Drag an empty part of the title bar to move the window. Double-click to maximize or restore it. Select the blue folder to open About. The glass dock floats over the gallery. Hover over an icon to enlarge it or enable reduced motion in Windows to keep the icons still. Ctrl+K focuses search. Use the clear button to reset your search and keep typing. Ctrl+1 opens Explore, Ctrl+2 Favorites, Ctrl+3 Upload and Ctrl+4 Downloaded. The initial window adapts to the primary display scale. A second instance reports that the first is already open.
 
 Explore opens the shared GNOME Look, KDE Store and Pling Full Icon Themes feed (OCS category 132). The bundled snapshot contains 1,302 distinct returned IDs and 570 creator accounts. The service reported 1,305 entries but returned 1,302 across 14 pages. Creator totals count account handles. Hot combines logarithmic download counts, score and update recency relative to the newest entry. It is an app ranking. Latest sorts by update date.
 
@@ -48,6 +48,6 @@ Settings, backups, generated ICOs, WebView2 data, favorites and user imports rem
 
 The picker and guide use [rust-glass 0.5.1](https://github.com/MasterKPG/rust-glass) in a separate window. If the GPU renderer fails to start, the gallery opens its built-in controls.
 
-Rust 2024, Tao, Wry and the upstream rf-glass source at gelenmedya/rustyfiles bdbc8bdb71ac7e0beca99c4e4770f5d7dcd41b67 with standalone Cargo metadata. Build with cargo build --locked --release on Windows x64. GNU builds require the x64 Microsoft WebView2Loader.dll from webview2-com-sys 0.38.2 alongside the executable. A cross-build uses the upstream runtime shader compiler. The source package includes the editable UI and original SVG data in assets.js. The source license is MIT. Aurora is generated from original paths in app.js. Credits for third-party packs are in credits/ and ICONS-COPYING. Icon selections from WhiteSur, Fluent and Tela retain GPL v3 and their upstream credits. Check rights before publishing imported packs.
+Rust 2024, Tao, Wry and the upstream rf-glass source at gelenmedya/rustyfiles bdbc8bdb71ac7e0beca99c4e4770f5d7dcd41b67 with standalone Cargo metadata. Build with cargo build --locked --release on Windows x64. GNU builds need a target-compatible windres on PATH and require the x64 Microsoft WebView2Loader.dll from webview2-com-sys 0.38.2 alongside the executable. A cross-build uses the upstream runtime shader compiler. The source package includes the editable UI and original SVG data in assets.js. The source license is MIT. Aurora is generated from original paths in app.js. Credits for third-party packs are in credits/ and ICONS-COPYING. Icon selections from WhiteSur, Fluent and Tela retain GPL v3 and their upstream credits. Check rights before publishing imported packs.
 
 Verified Windows PE build and dependencies, icon container and INI transformation tests, and Chromium UI interactions with simulated IPC. Windows runtime, host installation, GPU composition, profile writes, restore, and uninstall require testing on Windows.

@@ -1,12 +1,12 @@
 param([Parameter(Mandatory=$true)][string]$RustyFiles)
 $ErrorActionPreference='Stop'
-$zip=Get-Item -LiteralPath (Join-Path $PSScriptRoot 'rustyicons-0.6.3-x64.zip')
+$zip=Get-Item -LiteralPath (Join-Path $PSScriptRoot 'rustyicons-0.6.4-x64.zip')
 $exe=Get-Item -LiteralPath $RustyFiles
 if ((Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash -ne (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'SHA256.txt') -Raw).Trim()){throw 'Package checksum mismatch'}
 $entry=@{
  id='rustyicons'
  name='Rusty Icons'
- version='0.6.3'
+ version='0.6.4'
  license='MIT'
  by='community'
  author='Rusty Icons'

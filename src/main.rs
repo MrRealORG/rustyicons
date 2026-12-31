@@ -89,24 +89,39 @@ fn main() {
         std::process::exit(1)
     }
 }
+const ICON_RGBA: &[u8; 64 * 64 * 4] = include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba"));
+
 fn app_icon() -> Option<tao::window::Icon> {
-    let mut data = Vec::with_capacity(64 * 64 * 4);
-    for y in 0i32..64 {
-        for x in 0i32..64 {
-            let dx = ((x % 32 - 16).abs() - 6).max(0);
-            let dy = ((y % 32 - 16).abs() - 6).max(0);
-            let rgb = [
-                [166, 190, 255],
-                [202, 164, 255],
-                [138, 232, 222],
-                [255, 165, 137],
-            ][(x / 32 + y / 32 * 2) as usize];
-            data.extend_from_slice(&rgb);
-            data.push(if dx * dx + dy * dy <= 49 { 255 } else { 0 });
+    tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok()
+}
+
+// Tao forwards dragging and resizing to Windows, keeping edge snapping and DPI handling.
+fn frame_action(window: &tao::window::Window, action: &str) {
+    use tao::window::ResizeDirection::*;
+    match action {
+        "minimize" => window.set_minimized(true),
+        "maximize" => window.set_maximized(!window.is_maximized()),
+        "move" => {
+            let _ = window.drag_window();
+        }
+        _ if window.is_maximized() => (),
+        edge => {
+            let direction = match edge {
+                "n" => North,
+                "s" => South,
+                "w" => West,
+                "e" => East,
+                "nw" => NorthWest,
+                "ne" => NorthEast,
+                "sw" => SouthWest,
+                "se" => SouthEast,
+                _ => return,
+            };
+            let _ = window.drag_resize_window(direction);
         }
     }
-    tao::window::Icon::from_rgba(data, 64, 64).ok()
 }
+
 // Ask Windows for the default HTTPS handler even when Explorer is not the shell.
 // Callers construct the URL from fixed store hosts and numeric pack IDs.
 fn open_store(url: &str) -> Result<()> {
@@ -242,6 +257,8 @@ fn run() -> Result<()> {
     let height = (size.height - 120.).clamp(360., 808.);
     let window = WindowBuilder::new()
         .with_window_icon(app_icon())
+        .with_decorations(false)
+        .with_undecorated_shadow(true)
         .with_title("Rusty Icons")
         .with_transparent(true)
         .with_no_redirection_bitmap(true)
@@ -251,6 +268,7 @@ fn run() -> Result<()> {
     let hwnd = window.hwnd();
     let mut context = WebContext::new(Some(root.join("webview")));
     let html = include_str!("../index.html")
+        .replace("<!--LOGO-->", include_str!("../logo.svg"))
         .replace("/*ASSETS*/", include_str!("../assets.js"))
         .replace("/*ZIP*/", include_str!("../jszip.min.js"))
         .replace("/*APP*/", include_str!("../app.js"));
@@ -266,6 +284,7 @@ fn run() -> Result<()> {
     let mut old = appearance(&look);
     configure(hwnd, &old, &mut attached);
     let mut status = None;
+    let mut maximized = false;
 
     events.run(move |event, _, flow| {
         let _keep = (&window, &instance);
@@ -289,6 +308,19 @@ fn run() -> Result<()> {
                 }
                 rf_glass::detach(hwnd);
                 *flow = ControlFlow::Exit;
+            }
+            Event::UserEvent(s) if s.starts_with("frame:") => {
+                frame_action(&window, &s[6..]);
+            }
+            Event::WindowEvent {
+                event: WindowEvent::Resized(_),
+                ..
+            } => {
+                let current = window.is_maximized();
+                if maximized != current {
+                    maximized = current;
+                    let _ = web.evaluate_script(&format!("window.frameState?.({current})"));
+                }
             }
             Event::UserEvent(s) if s == "tick" => {
                 if let Some(child) = picker.as_mut() {
