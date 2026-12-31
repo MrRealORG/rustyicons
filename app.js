@@ -822,10 +822,9 @@ function show(n) {
   if (page !== n) document.querySelector("main").scrollTop = 0;
   page = n;
   previewPack();
-  dock.style.setProperty("--i", n);
   for (const [i, b] of Array.from(dock.children).entries())
     b.setAttribute("aria-current", i === n ? "page" : "false");
-  heading.textContent = n ? Object.keys(paths)[n] : "Icon Store";
+  heading.textContent = n ? Object.keys(dockArt)[n] : "Icon Store";
   gallery.replaceChildren();
   [...dock.children].forEach((el, i) =>
     el.classList.toggle("active", i === page),
@@ -1111,12 +1110,44 @@ tools.innerHTML =
   'Guide</button><button class="restore" onclick="restoreExplorer()">' +
   svg("Restore") +
   "Restore</button>";
-Object.keys(paths)
-  .slice(0, 4)
+// The four dock illustrations are separate from the monochrome toolbar glyphs.
+const dockArt = {
+  Explore: `
+    <defs>
+      <linearGradient id="dial" x2=".3" y2="1"><stop stop-color="#51eaff"/><stop offset=".6" stop-color="#1586ff"/><stop offset="1" stop-color="#254edb"/></linearGradient>
+    </defs>
+    <circle cx="24" cy="24" r="22" fill="#e3f3ff" stroke="#fff"/>
+    <circle cx="24" cy="24" r="20" fill="url(#dial)"/>
+    <circle cx="24" cy="24" r="17.5" fill="none" stroke="#e0ffff" stroke-width="2.6" stroke-dasharray=".85 2.585"/>
+    <path d="M10 39L20 20L38 11L28 29Z" fill="#00308b" opacity=".4"/>
+    <path d="M10 38L20 20L28 28Z" fill="white"/><path d="M38 10L28 28L20 20Z" fill="#ff4449"/>
+    <path d="M10 38L24 24L28 28Z" fill="#b7dcf7"/><path d="M38 10L28 28L24 24Z" fill="#de1743"/>`,
+  Favorites: `
+    <defs>
+      <radialGradient id="berry" cx=".35" cy=".08" r=".93"><stop stop-color="#ffa0b8"/><stop offset=".52" stop-color="#ff4877"/><stop offset="1" stop-color="#c40849"/></radialGradient>
+    </defs>
+    <path d="M24 44C18 40 2 29 2 17C2 4 17 1 24 11C31 1 46 4 46 17C46 29 30 40 24 44Z" fill="url(#berry)" stroke="#ff89ac" stroke-width="1.2"/>
+    <path d="M6 17C6 9 15 6 20 12C14 10 9 14 8 20Q6 21 6 17M28 12Q36 4 42 14Q35 10 28 12" fill="#fff" opacity=".62"/>`,
+  Upload: `
+    <defs>
+      <linearGradient id="cloud" x2=".2" y2="1"><stop stop-color="white"/><stop offset=".52" stop-color="#e0f6ff"/><stop offset="1" stop-color="#81bbff"/></linearGradient>
+    </defs>
+    <path d="M12 39a11 11 0 0 1-2-22a14 14 0 0 1 27-1a12 12 0 0 1-1 23Z" fill="url(#cloud)" stroke="#ecfaff"/>
+    <path d="M24 32V16M17 23L24 16L31 23" fill="none" stroke="#236be8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  Downloaded: `
+    <defs>
+      <linearGradient id="mint" x2=".1" y2="1"><stop stop-color="#65fbe3"/><stop offset="1" stop-color="#00a487"/></linearGradient>
+    </defs>
+    <path d="M3 35V11Q3 6 8 6H18L23 11H40Q45 11 45 16V35Z" fill="#00a892" stroke="#82eed9"/>
+    <rect x="6" y="14" width="36" height="18" rx="3" fill="white"/>
+    <rect x="2" y="17" width="44" height="25" rx="5" fill="url(#mint)" stroke="#94f9e6"/>
+    <path d="M24 22V35M18 29L24 35L30 29" fill="none" stroke="white" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+};
+Object.keys(dockArt)
   .forEach((k, i) => {
     let b = document.createElement("button");
     b.setAttribute("aria-label", k);
-    b.innerHTML = svg(k) + "<span>" + k + "</span>";
+    b.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${dockArt[k]}</svg><span>${k}</span>`;
     b.onclick = () => show(i);
     dock.append(b);
   });
