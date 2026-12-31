@@ -276,7 +276,7 @@ function feedback(msg, ok = true) {
     if (!state.saved.includes(pending)) state.saved.push(pending);
     persist();
   }
-  if (ok && msg === "Explorer settings restored.") {
+  if (ok && msg === "Restored Explorer icons. Select Windows in Rusty Files.") {
     state.current = null;
     persist();
     document
@@ -488,7 +488,11 @@ async function receivePack(data) {
         "This pack has no matching Explorer icons. Your current theme is unchanged.",
       );
     progress("Applying to Explorer and Rusty Files…");
-    post("install", { id: data.id, images });
+    post("install", {
+      id: data.id,
+      images,
+      enabled: Object.keys(selectedImages(images)),
+    });
   } catch (err) {
     packError(err.message);
   }
@@ -819,6 +823,7 @@ sync.hidden = !native;
 
 function loadState(s) {
   if (s) state = s;
+  updateScope();
   show(0);
 }
 function toggle(id) {
@@ -997,7 +1002,7 @@ async function applyPack(p) {
     let images = {};
     for (const [k, v] of Object.entries(p.images))
       images[k] = (await raster(v)).split(",")[1];
-    post("apply", images);
+    post("apply", selectedImages(images));
   } catch (e) {
     feedback(e.message, false);
   }
@@ -1030,21 +1035,82 @@ async function exportPack() {
     notice.textContent = e.message;
   }
 }
+function updateScope() {
+  const count = keys.length - (state.disabled || []).length;
+  scopeButton.querySelector("span").textContent =
+    count === keys.length ? "All icons" : count + " of " + keys.length;
+}
+function chooseIcons() {
+  if (pending) return;
+  choices.replaceChildren();
+  keys.forEach((k, i) => {
+    const label = document.createElement("label"),
+      check = document.createElement("input"),
+      img = new Image();
+    img.src = builtin[0].images[k];
+    img.alt = "";
+    check.type = "checkbox";
+    check.value = k;
+    check.checked = !(state.disabled || []).includes(k);
+    check.onchange = scopeCount;
+    label.append(img, document.createTextNode(labels[i]), check);
+    choices.append(label);
+  });
+  scopeCount();
+  scope.showModal();
+}
+function scopeCount() {
+  let n = choices.querySelectorAll(":checked").length;
+  saveChoice.disabled = !n;
+  saveChoice.textContent = "Use " + n + (n === 1 ? " icon" : " icons");
+}
+function pick(mode) {
+  for (const box of choices.querySelectorAll("input"))
+    box.checked =
+      mode === "all" || (mode === "folders" && box.value.startsWith("folder"));
+  scopeCount();
+}
+saveChoice.onclick = () => {
+  state.disabled = Array.from(
+    choices.querySelectorAll("input:not(:checked)"),
+    (b) => b.value,
+  );
+  persist();
+  updateScope();
+  scope.close();
+  feedback("Selection saved. Click Apply on a pack to use it.");
+};
+function selectedImages(images) {
+  const chosen = Object.fromEntries(
+    Object.entries(images).filter(
+      ([key]) => !(state.disabled || []).includes(key),
+    ),
+  );
+  if (!Object.keys(chosen).length)
+    throw Error(
+      "No matching icons selected. Try another pack or change your selection.",
+    );
+  return chosen;
+}
+
 function restoreExplorer() {
   if (pending) return;
   post("undo");
 }
 tools.innerHTML =
-  '<button onclick="restoreExplorer()" title="Restore Explorer icons">' +
-  svg("Restore") +
-  'Restore</button><button aria-label="About and sources" onclick="about.showModal()">' +
+  '<button id="scopeButton" onclick="chooseIcons()">' +
+  svg("Explore") +
+  '<span>All icons</span></button><button onclick="guide.showModal()">' +
   svg("Info") +
-  "</button>";
+  'Guide</button><button class="restore" onclick="restoreExplorer()">' +
+  svg("Restore") +
+  "Restore</button>";
 Object.keys(paths)
   .slice(0, 4)
   .forEach((k, i) => {
     let b = document.createElement("button");
-    b.innerHTML = svg(k) + k;
+    b.setAttribute("aria-label", k);
+    b.innerHTML = svg(k) + "<span>" + k + "</span>";
     b.onclick = () => show(i);
     dock.append(b);
   });

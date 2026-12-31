@@ -134,7 +134,21 @@ fn run() -> Result<()> {
         f.try_lock()?;
         Ok(f)
     };
+    let stop = root.join("close.request");
     if env::args().any(|s| s == "--uninstall" || s == "--restore") {
+        if env::args().any(|s| s == "--uninstall") {
+            fs::write(&stop, b"close")?;
+            let session = fs::File::open(root.join("session.lock"));
+            if let Ok(session) = session {
+                for _ in 0..50 {
+                    if session.try_lock().is_ok() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+            let _ = fs::remove_file(&stop);
+        }
         let _guard = lock()?;
         shell::undo(&root)?;
         if env::args().any(|s| s == "--uninstall") && theme.join(".rustyicons").is_file() {
@@ -146,6 +160,7 @@ fn run() -> Result<()> {
     instance
         .try_lock()
         .context("Rusty Icons is already open. Switch to its window using Alt+Tab.")?;
+    let _ = fs::remove_file(&stop);
     let look = env::var_os("RUSTYFILES_LOOK")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -212,6 +227,11 @@ fn run() -> Result<()> {
             Event::MainEventsCleared if Instant::now() >= next => {
                 next = Instant::now() + Duration::from_millis(500);
                 *flow = ControlFlow::WaitUntil(next);
+                if stop.exists() {
+                    rf_glass::detach(hwnd);
+                    *flow = ControlFlow::Exit;
+                    return;
+                }
                 let v = appearance(&look);
                 if v != old {
                     configure(hwnd, &v, &mut attached);
@@ -309,7 +329,16 @@ fn run() -> Result<()> {
                                 .parse::<u64>()?;
                             let _guard = lock()?;
                             let png = &msg["data"]["images"];
-                            let note = shell::apply(&root, &theme, png)?;
+                            let enabled =
+                                msg["data"]["enabled"].as_array().context("Select icons")?;
+                            let mut subset = png.clone();
+                            subset
+                                .as_object_mut()
+                                .context("Expected icons")?
+                                .retain(|key, _| {
+                                    enabled.iter().any(|n| n.as_str() == Some(key.as_str()))
+                                });
+                            let note = shell::apply(&root, &theme, &subset)?;
                             let temp = packs.join(format!("{id}.tmp"));
                             fs::write(&temp, serde_json::to_vec(png)?)?;
                             fs::rename(temp, packs.join(format!("{id}.json")))?;
@@ -360,7 +389,10 @@ fn run() -> Result<()> {
                         Some("undo") => {
                             let _guard = lock()?;
                             shell::undo(&root)?;
-                            Ok("Explorer settings restored.".into())
+                            if theme.join(".rustyicons").is_file() {
+                                shell::remove_generated(&theme, true)?
+                            }
+                            Ok("Restored Explorer icons. Select Windows in Rusty Files.".into())
                         }
                         Some("browse") => {
                             std::process::Command::new("explorer.exe")

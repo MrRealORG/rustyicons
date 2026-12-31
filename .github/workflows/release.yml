@@ -21,8 +21,20 @@ jobs:
           if ($LASTEXITCODE) { throw 'Tests failed' }
           cargo build --release --locked
           if ($LASTEXITCODE) { throw 'Build failed' }
+          $env:RUSTYFILES_CONFIG_DIR = Join-Path $env:RUNNER_TEMP "test-config"
+          $env:RUSTYFILES_LOOK = Join-Path $env:RUNNER_TEMP "test-look.json"
+          '{"version":1,"theme":"dark","material":"solid"}' | Set-Content $env:RUSTYFILES_LOOK
+          $app = Start-Process target/release/rustyicons.exe -PassThru
+          Start-Sleep 10
+          $app.Refresh()
+          if ($app.HasExited -or $app.MainWindowTitle -ne "Rusty Icons") { throw 'Window did not open' }
+          '{"version":1,"theme":"light","material":"solid"}' | Set-Content $env:RUSTYFILES_LOOK
+          Start-Sleep 2
+          if ($app.HasExited) { throw 'Window closed during appearance update' }
+          $remove = Start-Process target/release/rustyicons.exe -ArgumentList '--uninstall' -Wait -PassThru
+          if ($remove.ExitCode -ne 0 -or !$app.WaitForExit(10000)) { throw 'Cleanup failed' }
           mkdir package
-          Copy-Item target/release/rustyicons.exe,README.md,LICENSE,ICONS-COPYING,JSZip-license.md,Explore.png,assets.js -Destination package
+          Copy-Item target/release/rustyicons.exe,README.md,LICENSE,ICONS-COPYING,JSZip-license.md,Explore.png,Guide.png,logo.svg,assets.js -Destination package
           Copy-Item credits package -Recurse
           Copy-Item rf-glass/LICENSE package/HyperGlass-LICENSE.txt
           Compress-Archive -Path package/* -DestinationPath "rustyicons-$version-x64.zip"

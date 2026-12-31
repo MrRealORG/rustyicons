@@ -147,8 +147,73 @@ body.light{--dim:#505463}
 #detail .stores .action{background:#8882;color:var(--text)}
 @media(max-width:1050px){#favoritesRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.mini{min-width:0}.mini img{width:32px;height:32px}}
 @media(max-width:650px){.direct{padding:8px}.mini button:first-child{gap:3px;font-size:12px}.instant{padding:5px}.mini{padding:2px}#favoritesRow{gap:6px}}
+body{--foot:86px}
+body.preview{background:radial-gradient(ellipse at 48% -32%,#3d355b,transparent 60%),radial-gradient(ellipse at 0% 12%,#18263f,transparent 48%),#0c0d14}
+main{padding-top:18px}
+header{display:grid;grid-template-columns:auto 1fr;gap:12px;margin-bottom:12px}
+header>div:first-child{display:flex;gap:11px;align-items:baseline}
+h1{font-size:1.45em;letter-spacing:-.7px}
+#tools{justify-self:end;gap:6px}
+#tools button{font-size:.84em;gap:6px;padding:7px 12px;height:34px;border-radius:18px;background:#9394b218;color:var(--text)}
+#tools .restore{background:#f24652;color:white;font-weight:600;box-shadow:inset 0 1px 1px #fff3}
+#tools button:hover{filter:brightness(1.15);box-shadow:0 0 0 1px var(--edge)}
+#tools svg{width:16px}
+#searchbox{grid-column:1/-1;grid-row:2;margin:4px auto 8px;width:min(720px,96%);height:66px;position:relative;isolation:isolate;border:2px solid transparent;border-radius:26px;background:linear-gradient(var(--panel),var(--panel)) padding-box,linear-gradient(112deg,#50e6ff,#6178ff 30%,#da75ff 58%,#ff829e 82%,#ffcb86) border-box;box-shadow:-12px 1px 30px #558cff28,12px 0 34px #f37bcc29;transition:box-shadow .24s,transform .25s;padding:0 20px;gap:14px}
+#searchbox:focus-within{box-shadow:-16px 0 44px #558cff50,16px 0 40px #f37bcc40;transform:scale(1.012);border-color:transparent}
+#searchbox:before{content:"";display:block;position:absolute;width:31px;height:31px;border-radius:50%;background:radial-gradient(circle at 37% 22%,#ffffffc0,transparent 30%),conic-gradient(#8c6bff,#ff75c1,#6b77ff,#25def1,#8c6bff);z-index:-1;box-shadow:0 0 13px #85a2ff55}
+#searchbox svg{color:white;width:21px;height:21px;margin:0 5px}
+#query{width:100%;max-width:none;flex:1;font-size:1.18em;outline:0;letter-spacing:-.2px}
+#searchbox kbd{font-size:12px;border-radius:7px}
+#filters{border:0;margin-bottom:15px}
+#sorting{gap:4px}
+#sorting button,#sync{border-radius:12px;padding:8px 13px;transition:background .18s}
+#sorting button.selected:after{display:none}
+#sorting button.selected,#sorting button[data-order=Hot].selected{background:color-mix(in srgb,var(--text) 12%,transparent);box-shadow:inset 0 0 0 1px var(--edge)}
+#sorting button:hover{background:#aaa1}
+#favoritesRow{margin-bottom:12px}
+.mini{border-radius:17px}
+#dock{display:flex;gap:5px;padding:7px 9px;border-radius:25px;bottom:12px;width:max-content;max-width:96vw;box-shadow:inset 0 1px 0 #fff2,0 8px 25px #0004;backdrop-filter:blur(32px) saturate(170%)}
+#dock:before{display:none}
+#dock button{width:50px;height:46px;position:relative;border-radius:17px;gap:0;transition:width .32s cubic-bezier(.2,.8,.2,1),background .2s,transform .2s}
+#dock button.active{width:144px;color:var(--text);background:linear-gradient(150deg,#999eff36,#af81ff1f);box-shadow:inset 0 0 0 1px #a6baff33}
+#dock button span{max-width:0;overflow:hidden;opacity:0;transition:opacity .2s,max-width .27s,margin .27s}
+#dock button.active span{max-width:108px;margin-left:9px;opacity:1}
+#dock button svg{width:23px;height:23px;color:var(--blue);transition:transform .2s}
+#dock button:nth-child(2) svg{color:#f977a6}
+#dock button:nth-child(3) svg{color:#b192ff}
+#dock button:nth-child(4) svg{color:#41c5af}
+#dock button:hover svg{transform:translateY(-2px) scale(1.1)}
+#dock button:not(.active):is(:hover,:focus-visible):after{content:attr(aria-label);position:absolute;bottom:54px;left:50%;transform:translateX(-50%);background:var(--panel);box-shadow:0 4px 15px #0003;border:1px solid var(--edge);padding:6px 10px;border-radius:10px;font-size:12px}
+#scope{width:min(740px,95vw)}
+#choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:14px 0 18px}
+#choices label{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:12px;background:#8881;cursor:pointer;font-size:.9em}
+#choices label:has(:checked){background:#899fff19;box-shadow:inset 0 0 0 1px #899fff44}
+#choices img{height:30px;width:30px}
+#choices input{margin-left:auto;width:17px;height:17px;cursor:pointer;accent-color:#597dfa}
+.optionbar{justify-content:start;gap:4px}
+.optionbar button,.step b{background:#818ef426;color:var(--blue)}
+.step{display:flex;gap:15px;margin:22px 0;line-height:1.5}
+.step b{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%}
+.step p{margin:4px 0;font-size:.95em}
+#saveChoice:disabled{opacity:.4;cursor:default}
+dialog[open]{animation:rise .19s ease-out}
+@keyframes rise{from{opacity:0;translate:0 7px}to{opacity:1;translate:0}}
+@media(max-width:830px){#totals{display:none}#sorting button,#sync{padding:7px}#searchbox{height:56px}#choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:610px){#tools button{padding:6px 8px}#tools svg{display:none}#searchbox{width:100%}#query{font-size:1em}#dock button{flex-direction:row;width:42px}#dock button.active{width:114px}#choices label{font-size:12px;padding:6px;gap:4px}#choices img{width:22px}#sorting button{padding:6px 3px}#tools{gap:3px}h1{font-size:1.2em}}
+@media(max-height:550px){#searchbox{height:48px;margin:0 auto}body{--foot:76px}#dock{bottom:6px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<main><header><div><h1 id="heading">Explore</h1><small id="totals"></small></div><label id="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg><input id="query" type="search" placeholder="Search packs, creators, tags"><kbd>Ctrl K</kbd></label><div id="tools"></div></header><div id="filters" class="row"><div id="sorting"></div><span id="matchCount"></span><button id="sync">↻ Refresh</button></div><div id="favoritesRow" aria-label="Ready to apply"></div><div id="gallery"></div><button id="more" hidden></button></main>
+<main><header><div><h1 id="heading">Explore</h1><small id="totals"></small></div><label id="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg><input id="query" type="search" aria-label="Search packs, creators and tags" placeholder="Search icon packs, creators or styles"><kbd>Ctrl K</kbd></label><div id="tools"></div></header><div id="filters" class="row"><div id="sorting"></div><span id="matchCount"></span><button id="sync">↻ Refresh</button></div><div id="favoritesRow" aria-label="Ready to apply"></div><div id="gallery"></div><button id="more" hidden></button></main>
+<dialog id="scope"><div class="row"><h2>Choose icons</h2><button onclick="scope.close()">Cancel</button></div>
+<p>Choose what changes the next time you apply a pack. Unchecked icons return to their defaults or previous Explorer settings.</p>
+<div class="row optionbar"><button onclick="pick('all')">Select all</button><button onclick="pick('folders')">Folders only</button><button onclick="pick('none')">Clear</button></div>
+<div id="choices"></div><div class="row"><small>Applies to every pack</small><button class="action" id="saveChoice">Use icons</button></div></dialog>
+<dialog id="guide"><div class="row"><h2>Make it yours</h2><button onclick="guide.close()">Done</button></div>
+<div class="step"><b>1</b><div><strong>Find a look</strong><p>Search by pack, creator or tag. Click a heart to keep a favorite.</p></div></div>
+<div class="step"><b>2</b><div><strong>Choose your icons</strong><p>Open All icons and uncheck anything you want to leave out. Click Apply on a pack to update supported Explorer icons.</p></div></div>
+<div class="step"><b>3</b><div><strong>Connect Rusty Files once</strong><p>Under Appearance → File and folder icons, choose RustyIcons. Select it again if the view hasn’t refreshed.</p></div></div>
+<div class="step"><b>4</b><div><strong>Go back anytime</strong><p>Restore undoes Explorer changes and removes the generated pack. Select Windows in Rusty Files to switch back. Your library stays saved.</p></div></div>
+<button class="muted" onclick="guide.close();about.showModal()">About &amp; sources</button></dialog>
 <dialog id="detail"></dialog><nav aria-label="Main" id="dock"></nav><div id="toast" role=status></div>
 <dialog id="editor"><div class="row"><h2>Pack studio</h2><button onclick="editor.close()">Close</button></div>
 <input id="titleBox" maxlength=40 type=text aria-label="Pack name" placeholder="Name your pack">
@@ -157,5 +222,5 @@ body.light{--dim:#505463}
 <p id="notice" role=status>Pick a slot to replace it. Uploads stay on this device.</p>
 <div class="row"><button onclick="exportPack()">Export ZIP</button><button class="action" onclick="savePack()">Save to Downloaded</button></div></dialog>
 <input hidden type=file id=single accept=".png,.ico,.webp,.svg"><input hidden type=file multiple id=upload accept=".tar,.tar.gz,.tgz,.gz,.zip,.png,.ico,.webp,.svg"><input hidden type=file id=picture accept="image/png,image/jpeg,image/webp">
-<dialog id="about"><div class="row"><h2>Rusty Icons</h2><button onclick="about.close()">Close</button></div><p>GNOME Look, KDE Store and Pling share the Full Icon Themes catalog. Hot combines total downloads, community score and update recency. Counts refer to distinct creator accounts. Preview images load from Pling. Apply requests the chosen archive directly from the store and its download servers. No scripts are run. Refresh contacts the GNOME and KDE catalogs.</p><p>Apply installs the RustyIcons pack for Rusty Files and updates supported Explorer icons for this Windows account. Select RustyIcons once under Appearance → File and folder icons. Windows may cache or override icons.</p><p>Restore undoes Explorer changes. In Rusty Files pick Windows to return to the default. Favorites, imports and thumbnails stay on this PC.</p><p>Aurora by Rusty Icons · MIT. WhiteSur, Fluent and Tela by Vince Liuice · GPL v3. HyperGlass by Rusty Files · MIT. HyperGlass processes the desktop locally and can hide this window in screenshots.</p><button class="muted" onclick="post('browse')">Browse GNOME Look ↗</button></dialog>
+<dialog id="about"><div class="row"><h2>Rusty Icons</h2><button onclick="about.close()">Close</button></div><p>GNOME Look, KDE Store and Pling share the Full Icon Themes catalog. Hot combines total downloads, community score and update recency. Counts refer to distinct creator accounts. Preview images load from Pling. Apply requests the chosen archive directly from the store and its download servers. No scripts are run. Refresh contacts the GNOME and KDE catalogs.</p><p>Apply installs the RustyIcons pack for Rusty Files and updates supported Explorer icons for this Windows account. Select RustyIcons once under Appearance → File and folder icons. Windows may cache or override icons.</p><p>Restore undoes Explorer changes and removes the generated theme. In Rusty Files pick Windows to return to the default. Favorites, imports and thumbnails stay on this PC.</p><p>Aurora by Rusty Icons · MIT. WhiteSur, Fluent and Tela by Vince Liuice · GPL v3. HyperGlass by Rusty Files · MIT. HyperGlass processes the desktop locally and can hide this window in screenshots.</p><button class="muted" onclick="post('browse')">Browse GNOME Look ↗</button></dialog>
 <script>/*ZIP*/</script><script>/*ASSETS*/</script><script>/*APP*/</script></html>

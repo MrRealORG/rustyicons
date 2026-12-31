@@ -1,4 +1,4 @@
-# Rusty Icons 0.4.0 • Windows x64 experimental build
+# Rusty Icons 0.5.0 • Windows x64 experimental build
 
 Requires Windows 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Files build with local add-on support. Unsigned development build, cross-compiled on Linux. Test in a disposable Windows account before using it on your usual profile. No administrator access required.
 
@@ -6,9 +6,13 @@ Requires Windows 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Fi
 
 ![Explore in Rusty Icons](Explore.png)
 
+## Choose what changes
+
+Use **All icons** to pick individual items or choose **Folders only**. Click **Use icons**, then **Apply** on a pack. Your choice applies to future packs. Unchecked slots revert to their previous Explorer settings and lose their RustyIcons overrides on the next successful apply. Downloads keep the full converted set. The red **Restore** button restores Explorer settings and removes the generated RustyIcons folder. Select Windows in Rusty Files to switch its setting back. Guide opens the short walkthrough.
+
 ## Install with the local catalog
 
-1. Extract the outer download. Keep the inner rustyicons-0.4.0-x64.zip intact. Exit Rusty Files completely.
+1. Extract the outer download. Keep the inner rustyicons-0.5.0-x64.zip intact. Exit Rusty Files completely.
 2. Open PowerShell in the extracted folder. Run the following with the location of your Rusty Files executable.
 
        .\Open-Addons.ps1 -RustyFiles "C:\path\to\rustyfiles.exe"
@@ -16,7 +20,7 @@ Requires Windows 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Fi
 3. In Settings → Add-ons → Add-on store choose Rusty Icons → Install → Open. This launch uses a local catalog. Start Rusty Files normally next time for its standard catalog. The package has not been submitted to the public store.
 4. In Rusty Files choose Settings → Appearance → Glass and transparency → HyperGlass. The add-on reads the live look file. GPU capture can exclude the window from screenshots. Failed glass uses a solid background.
 
-For standalone testing extract the inner ZIP to its own folder and open rustyicons.exe next to WebView2Loader.dll. A standalone start without a host appearance file requests HyperGlass by default.
+For standalone testing extract the tagged release ZIP or the inner ZIP to its own folder. Open rustyicons.exe. Keep WebView2Loader.dll beside it for GNU builds. The MSVC release uses the static loader. A standalone start without a host appearance file requests HyperGlass by default.
 
 ## Use
 
