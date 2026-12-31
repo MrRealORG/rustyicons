@@ -1,0 +1,47 @@
+# Rusty Icons 0.4.0 • Windows x64 experimental build
+
+Requires Windows 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Files build with local add-on support. Unsigned development build, cross-compiled on Linux. Test in a disposable Windows account before using it on your usual profile. No administrator access required.
+
+**Click Apply on a pack.** Rusty Icons fetches compatible icons, prepares them for Windows, installs the Rusty Files theme, and changes supported Explorer icons. No browser or manual archive handling is needed for supported packs. The first Rusty Files selection is described below.
+
+![Explore in Rusty Icons](Explore.png)
+
+## Install with the local catalog
+
+1. Extract the outer download. Keep the inner rustyicons-0.4.0-x64.zip intact. Exit Rusty Files completely.
+2. Open PowerShell in the extracted folder. Run the following with the location of your Rusty Files executable.
+
+       .\Open-Addons.ps1 -RustyFiles "C:\path\to\rustyfiles.exe"
+
+3. In Settings → Add-ons → Add-on store choose Rusty Icons → Install → Open. This launch uses a local catalog. Start Rusty Files normally next time for its standard catalog. The package has not been submitted to the public store.
+4. In Rusty Files choose Settings → Appearance → Glass and transparency → HyperGlass. The add-on reads the live look file. GPU capture can exclude the window from screenshots. Failed glass uses a solid background.
+
+For standalone testing extract the inner ZIP to its own folder and open rustyicons.exe next to WebView2Loader.dll. A standalone start without a host appearance file requests HyperGlass by default.
+
+## Use
+
+The dock stays below the scroll area. Ctrl+K focuses search. Ctrl+1 opens Explore, Ctrl+2 Favorites, Ctrl+3 Upload and Ctrl+4 Downloaded. The initial window adapts to the primary display scale. A second instance reports that the first is already open.
+
+Explore opens the shared GNOME Look, KDE Store and Pling Full Icon Themes feed (OCS category 132). The bundled snapshot contains 1,302 distinct returned IDs and 570 creator accounts. The service reported 1,305 entries but returned 1,302 across 14 pages. Creator totals count account handles. Hot combines logarithmic download counts, score and update recency relative to the newest entry. It is an app ranking. Latest sorts by update date.
+
+Select a creator to see their packs. Select a cover for details. Apply works directly from a card or the detail view. Downloaded keeps the converted PNGs for reuse without fetching the archive again. Aurora is the original Rusty Icons collection. Aurora, WhiteSur, Fluent, Tela and recent local creations appear above the Hot results.
+
+The Windows app requests fresh links from the OCS API and tries up to three free archives. Supported formats include ZIP, TAR, TAR.GZ, TAR.XZ, TAR.BZ2 and unencrypted 7z. Only matching icon images are used. The add-on does not execute installers or extract arbitrary paths. Downloads are limited to 96 MiB per file. Files without standard icon names, links, unsupported hosts, encrypted archives, unavailable files and rate limits can prevent a match. The app can reuse a generic folder for missing special folders and an empty trash icon for both states. It rejects community packs with no usable Explorer targets before changing the theme. Check the license before sharing any imported pack.
+
+Choose Local packs to edit a bundled theme, or Upload to build a pack from scratch. Use Set thumbnail for a picture. Import accepts ZIP, TAR, TAR.GZ, TGZ or image selections with standard names like folder-downloads.svg. Extract XZ, BZ2 or 7Z first. TAR import reads regular images only and skips links. Use Replace icon for an arbitrary file. Click Save to Downloaded. Favorites use the heart. The info button links to GNOME Look in your browser.
+
+Apply immediately writes this user's supported Explorer icons and installs one RustyIcons theme into the Rusty Files icon-themes folder. Once, choose RustyIcons in Settings → Appearance → Theme and colours → File and folder icons. Reselect after changes if cached. The host add-on API cannot activate this setting. Host theme overrides can take priority.
+
+The five personal folders are Downloads, Documents, Music, Pictures and Videos. The add-on uses desktop.ini and folder attributes. Linked folders and unsupported encodings can be skipped. This PC and both Recycle Bin states use HKCU Explorer CLSID DefaultIcon values. Desktop and Explorer views vary across Windows builds. Windows may keep cached icons or ignore overrides, especially in Home and the navigation pane. No generic file associations or system DLLs are replaced. A partial pack replaces the previous applied set.
+
+## Undo
+
+Use Restore for Explorer or run .\rustyicons.exe --restore. Choose Windows in Rusty Files to restore its own icons. Close the add-on before removing it through the store. The --uninstall hook restores Explorer and removes the generated theme. Separately changed desktop.ini files are left alone on conflict. Keep the backup files until restoration succeeds. If a write reports a failure, use Restore before trying again.
+
+Settings, backups, generated ICOs, WebView2 data, favorites and user imports remain in %LOCALAPPDATA%\RustyIcons. Do not delete this folder while a theme is applied. Only use one instance at a time. Explorer changes affect the current account even from a test configuration. Uploaded images remain local. Browsing loads previews via HTTPS from images.pling.com. Apply sends the public item ID to the store API and fetches the selected file from store servers or approved HTTPS mirrors including GitHub, GitLab, OpenCode and DigitalOcean Spaces. It does not upload local artwork. Network services receive standard connection metadata. Refresh in the Windows app uses Windows System32 curl.exe to request paginated public metadata from api.gnome-look.org and api.kde-look.org. A successful refresh replaces catalog.json in the local data folder. Search and filtering are local. Store links open the chosen host in your browser. The standalone HTML preview uses only the bundled catalog and cannot apply changes to Windows. WebView2 has its own runtime policies.
+
+## Development
+
+Rust 2024, Tao, Wry and the upstream rf-glass source at gelenmedya/rustyfiles c00cecf3feed2c089b4b1a174cf0312768e7ad30 with standalone Cargo metadata. Build with cargo build --locked --release on Windows x64. GNU builds require the x64 Microsoft WebView2Loader.dll from webview2-com-sys 0.38.2 alongside the executable. A cross-build uses the upstream runtime shader compiler. The source package includes the editable UI and original SVG data in assets.js. The source license is MIT. Aurora is generated from original paths in app.js. Credits for third-party packs are in credits/ and ICONS-COPYING. Icon selections from WhiteSur, Fluent and Tela retain GPL v3 and their upstream credits. Check rights before publishing imported packs.
+
+Verified Windows PE build and dependencies, icon container and INI transformation tests, and Chromium UI interactions with simulated IPC. Windows runtime, host installation, GPU composition, profile writes, restore, and uninstall require testing on Windows.

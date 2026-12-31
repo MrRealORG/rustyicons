@@ -1,0 +1,386 @@
+#![windows_subsystem = "windows"]
+mod catalog;
+mod download;
+mod format;
+mod shell;
+use anyhow::{Context, Result, ensure};
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use tao::{
+    dpi::LogicalSize,
+    event::{Event, WindowEvent},
+    event_loop::{ControlFlow, EventLoopBuilder},
+    platform::windows::{WindowBuilderExtWindows, WindowExtWindows},
+    window::WindowBuilder,
+};
+use windows::Win32::{
+    Foundation::HWND,
+    Graphics::Dwm::{
+        DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
+    },
+};
+use wry::{WebContext, WebViewBuilder};
+
+fn appearance(path: &PathBuf) -> Value {
+    fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .filter(|v| v["version"] == 1)
+        .unwrap_or(json!({"theme":"dark","material":"glass"}))
+}
+fn configure(h: isize, v: &Value, attached: &mut bool) {
+    let dark = v["theme"] != "light";
+    let glass = v["material"] == "glass";
+    if !glass && *attached {
+        rf_glass::detach(h);
+        *attached = false
+    }
+    let kind: i32 = match v["material"].as_str() {
+        Some("mica") => 2,
+        Some("acrylic") => 3,
+        Some("mica_alt") => 4,
+        _ => 1,
+    };
+    unsafe {
+        for (attr, value) in [
+            (DWMWA_USE_IMMERSIVE_DARK_MODE, dark as i32),
+            (DWMWA_SYSTEMBACKDROP_TYPE, kind),
+        ] {
+            let _ = DwmSetWindowAttribute(HWND(h as _), attr, (&value as *const i32).cast(), 4);
+        }
+    }
+    if glass {
+        let x = |key: &str, d: f32| {
+            v["glass"][key]
+                .as_f64()
+                .map(|n| n.clamp(0., 100.) as f32)
+                .unwrap_or(d)
+        };
+        rf_glass::set_look(rf_glass::LookParams {
+            frost: x("frost", 52.),
+            tint: x("tint", 50.),
+            refraction: x("refraction", 67.),
+            saturation: x("saturation", 62.),
+        });
+        if *attached {
+            rf_glass::set_dark(h, dark)
+        } else {
+            *attached = rf_glass::attach(h, dark)
+        }
+    }
+}
+fn main() {
+    if let Err(e) = run() {
+        use windows::{
+            Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW},
+            core::HSTRING,
+        };
+        if !env::args().any(|a| a == "--uninstall") {
+            unsafe {
+                let _ = MessageBoxW(
+                    None,
+                    &HSTRING::from(format!("{e:#}")),
+                    &HSTRING::from("Rusty Icons"),
+                    MB_ICONERROR,
+                );
+            }
+        }
+        std::process::exit(1)
+    }
+}
+fn app_icon() -> Option<tao::window::Icon> {
+    let mut data = Vec::with_capacity(64 * 64 * 4);
+    for y in 0i32..64 {
+        for x in 0i32..64 {
+            let dx = ((x % 32 - 16).abs() - 6).max(0);
+            let dy = ((y % 32 - 16).abs() - 6).max(0);
+            let rgb = [
+                [166, 190, 255],
+                [202, 164, 255],
+                [138, 232, 222],
+                [255, 165, 137],
+            ][(x / 32 + y / 32 * 2) as usize];
+            data.extend_from_slice(&rgb);
+            data.push(if dx * dx + dy * dy <= 49 { 255 } else { 0 });
+        }
+    }
+    tao::window::Icon::from_rgba(data, 64, 64).ok()
+}
+fn run() -> Result<()> {
+    let root = PathBuf::from(env::var_os("LOCALAPPDATA").unwrap()).join("RustyIcons");
+    let config = env::var_os("RUSTYFILES_CONFIG_DIR")
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            env::current_exe()
+                .ok()?
+                .ancestors()
+                .nth(3)
+                .filter(|dir| dir.ends_with("addons"))?
+                .parent()
+                .map(PathBuf::from)
+        })
+        .unwrap_or_else(|| PathBuf::from(env::var_os("APPDATA").unwrap()).join("rustyfiles"));
+    let theme = config.join("icon-themes/RustyIcons");
+    fs::create_dir_all(&root)?;
+    let library = root.join("library.json");
+    let lockfile = root.join("change.lock");
+    let lock = move || -> Result<fs::File> {
+        let f = fs::File::create(&lockfile)?;
+        f.try_lock()?;
+        Ok(f)
+    };
+    if env::args().any(|s| s == "--uninstall" || s == "--restore") {
+        let _guard = lock()?;
+        shell::undo(&root)?;
+        if env::args().any(|s| s == "--uninstall") && theme.join(".rustyicons").is_file() {
+            shell::remove_generated(&theme, true)?
+        }
+        return Ok(());
+    }
+    let instance = fs::File::create(root.join("session.lock"))?;
+    instance
+        .try_lock()
+        .context("Rusty Icons is already open. Switch to its window using Alt+Tab.")?;
+    let look = env::var_os("RUSTYFILES_LOOK")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            env::current_exe()
+                .unwrap()
+                .ancestors()
+                .nth(3)
+                .unwrap_or(&root)
+                .join("look.json")
+        });
+    let events = EventLoopBuilder::<String>::with_user_event().build();
+    let updates = events.create_proxy();
+    let cache = root.join("catalog.json");
+    let mut refreshing = false;
+    let mut transferring = false;
+    let packs = root.join("packs");
+    fs::create_dir_all(&packs)?;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<Value>>();
+    let proxy = events.create_proxy();
+    let size = events
+        .primary_monitor()
+        .map(|m| m.size().to_logical::<f64>(m.scale_factor()))
+        .unwrap_or(LogicalSize::new(1280., 900.));
+    let width = (size.width - 64.).clamp(420., 1140.);
+    let height = (size.height - 120.).clamp(360., 808.);
+    let window = WindowBuilder::new()
+        .with_window_icon(app_icon())
+        .with_title("Rusty Icons")
+        .with_transparent(true)
+        .with_no_redirection_bitmap(true)
+        .with_inner_size(LogicalSize::new(width, height))
+        .with_min_inner_size(LogicalSize::new(width.min(580.), height.min(420.)))
+        .build(&events)?;
+    let hwnd = window.hwnd();
+    let mut context = WebContext::new(Some(root.join("webview")));
+    let html = include_str!("../index.html")
+        .replace("/*ASSETS*/", include_str!("../assets.js"))
+        .replace("/*ZIP*/", include_str!("../jszip.min.js"))
+        .replace("/*APP*/", include_str!("../app.js"));
+    let web = WebViewBuilder::new_with_web_context(&mut context)
+        .with_html(html)
+        .with_transparent(true)
+        .with_navigation_handler(|u| u == "about:blank" || u.starts_with("data:text/html"))
+        .with_ipc_handler(move |r| {
+            let _ = proxy.send_event(r.body().clone());
+        })
+        .build(&window).context("Cannot open the icon gallery. Check that Microsoft Edge WebView2 Runtime is installed and that WebView2Loader.dll is beside rustyicons.exe.")?;
+    let mut attached = false;
+    let mut old = appearance(&look);
+    configure(hwnd, &old, &mut attached);
+    let mut status = None;
+    let mut next = Instant::now();
+    events.run(move |event, _, flow| {
+        let _keep = (&window, &instance);
+        *flow = ControlFlow::WaitUntil(next);
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                rf_glass::detach(hwnd);
+                *flow = ControlFlow::Exit
+            }
+            Event::MainEventsCleared if Instant::now() >= next => {
+                next = Instant::now() + Duration::from_millis(500);
+                *flow = ControlFlow::WaitUntil(next);
+                let v = appearance(&look);
+                if v != old {
+                    configure(hwnd, &v, &mut attached);
+                    old = v;
+                    status = None
+                }
+                let running = rf_glass::state(hwnd) == rf_glass::GlassState::Running;
+                if status != Some(running) {
+                    let _ = web.evaluate_script(&format!("window.setLook?.({old},{running})"));
+                    status = Some(running)
+                }
+            }
+            Event::UserEvent(s) if s == "catalog-complete" || s == "catalog-error" => {
+                refreshing = false;
+                if s == "catalog-complete" {
+                    if let Ok(bytes) = fs::read(&cache) {
+                        if let Ok(data) = serde_json::from_slice::<Value>(&bytes) {
+                            let _ = web.evaluate_script(&format!("acceptCatalog({data},true)"));
+                            return;
+                        }
+                    }
+                }
+                let _ = web.evaluate_script("acceptCatalog(null,true)");
+            }
+            Event::UserEvent(s) if s == "pack-ready" => {
+                transferring = false;
+                if let Ok(outcome) = rx.try_recv() {
+                    match outcome {
+                        Ok(data) => {
+                            let _ = web.evaluate_script(&format!("receivePack({data})"));
+                        }
+                        Err(err) => {
+                            let _ = web
+                                .evaluate_script(&format!("packError({})", json!(err.to_string())));
+                        }
+                    }
+                }
+            }
+            Event::UserEvent(s) => {
+                if s.len() < 100
+                    && serde_json::from_str::<Value>(&s).is_ok_and(|msg| msg["op"] == "refresh")
+                {
+                    if !refreshing {
+                        refreshing = true;
+                        let updates = updates.clone();
+                        let cache = cache.clone();
+                        std::thread::spawn(move || {
+                            let ok = catalog::refresh(&cache).is_ok();
+                            let _ = updates.send_event(if ok {
+                                "catalog-complete".into()
+                            } else {
+                                "catalog-error".into()
+                            });
+                        });
+                    }
+                    return;
+                }
+
+                let mut run = || -> Result<String> {
+                    ensure!(s.len() < 48_000_000, "Library limit reached");
+                    let msg: Value = serde_json::from_str(&s)?;
+                    match msg["op"].as_str() {
+                        Some("download") => {
+                            let id = msg["data"]
+                                .as_str()
+                                .context("Invalid pack")?
+                                .parse::<u64>()?;
+                            if !transferring {
+                                transferring = true;
+                                let events = updates.clone();
+                                let tx = tx.clone();
+                                let path = packs.join(format!("{id}.json"));
+                                std::thread::spawn(move || {
+                                    let result = std::panic::catch_unwind(|| {
+                                        if let Some(data) = fs::read(path).ok().and_then(|bytes| {
+                                            serde_json::from_slice::<Value>(&bytes).ok()
+                                        }) {
+                                            return Ok(json!({"id":id.to_string(),"png":data}));
+                                        }
+                                        download::fetch(id)
+                                    })
+                                    .unwrap_or_else(|_| {
+                                        Err(anyhow::anyhow!("Could not decode the pack."))
+                                    });
+                                    let _ = tx.send(result);
+                                    let _ = events.send_event("pack-ready".to_owned());
+                                });
+                            }
+                            Ok(String::new())
+                        }
+                        Some("install") => {
+                            let id = msg["data"]["id"]
+                                .as_str()
+                                .context("Missing pack ID")?
+                                .parse::<u64>()?;
+                            let _guard = lock()?;
+                            let png = &msg["data"]["images"];
+                            let note = shell::apply(&root, &theme, png)?;
+                            let temp = packs.join(format!("{id}.tmp"));
+                            fs::write(&temp, serde_json::to_vec(png)?)?;
+                            fs::rename(temp, packs.join(format!("{id}.json")))?;
+                            Ok(note)
+                        }
+                        Some("store") => {
+                            let id = msg["data"]["id"].as_str().unwrap_or("").parse::<u64>()?;
+                            let host = match msg["data"]["host"].as_str() {
+                                Some("kde") => "store.kde.org",
+                                Some("pling") => "www.pling.com",
+                                _ => "www.gnome-look.org",
+                            };
+                            std::process::Command::new("explorer.exe")
+                                .arg(format!("https://{host}/p/{id}/"))
+                                .spawn()?;
+                            Ok(String::new())
+                        }
+                        Some("ready") => {
+                            let data: Value = fs::read(&cache)
+                                .ok()
+                                .and_then(|b| serde_json::from_slice(&b).ok())
+                                .unwrap_or_else(|| {
+                                    serde_json::from_str(include_str!("../catalog.json")).unwrap()
+                                });
+                            web.evaluate_script(&format!("acceptCatalog({data},false)"))?;
+
+                            let state: Value = fs::read(&library)
+                                .ok()
+                                .and_then(|b| serde_json::from_slice(&b).ok())
+                                .unwrap_or(Value::Null);
+                            web.evaluate_script(&format!(
+                                "loadState({state});setLook({old},{})",
+                                status.unwrap_or(false)
+                            ))?;
+                            Ok(String::new())
+                        }
+                        Some("save") => {
+                            let temp = root.join("library.tmp");
+                            let _guard = lock()?;
+                            fs::write(&temp, msg["data"].to_string())?;
+                            fs::rename(temp, &library)?;
+                            Ok(String::new())
+                        }
+                        Some("apply") => {
+                            let _guard = lock()?;
+                            shell::apply(&root, &theme, &msg["data"])
+                        }
+                        Some("undo") => {
+                            let _guard = lock()?;
+                            shell::undo(&root)?;
+                            Ok("Explorer settings restored.".into())
+                        }
+                        Some("browse") => {
+                            std::process::Command::new("explorer.exe")
+                                .arg("https://www.gnome-look.org/browse?cat=132&ord=latest")
+                                .spawn()?;
+                            Ok(String::new())
+                        }
+                        _ => Ok(String::new()),
+                    }
+                };
+                let result = run();
+                let ok = result.is_ok();
+                let note = result.unwrap_or_else(|e| {
+                    format!("Could not finish: {e}. Use Restore for partial changes.")
+                });
+                if !note.is_empty() {
+                    let _ = web.evaluate_script(&format!("feedback({},{ok})", json!(note)));
+                }
+            }
+            _ => (),
+        }
+    });
+}
