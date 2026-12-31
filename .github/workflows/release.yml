@@ -17,20 +17,26 @@ jobs:
           $version = (Get-Content Cargo.toml | Select-String '^version="(.+)"').Matches[0].Groups[1].Value
           if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag must match the Cargo version" }
           rustup default stable
-          cargo test --locked
+          cargo test --release --locked
           if ($LASTEXITCODE) { throw 'Tests failed' }
           cargo build --release --locked
           if ($LASTEXITCODE) { throw 'Build failed' }
+          $env:RUSTYICONS_SMOKE = "1"
           $env:RUSTYFILES_CONFIG_DIR = Join-Path $env:RUNNER_TEMP "test-config"
           $env:RUSTYFILES_LOOK = Join-Path $env:RUNNER_TEMP "test-look.json"
           '{"version":1,"theme":"dark","material":"solid"}' | Set-Content $env:RUSTYFILES_LOOK
           $app = Start-Process target/release/rustyicons.exe -PassThru
-          Start-Sleep 10
+          for ($i=0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            $app.Refresh()
+            if ($app.HasExited -or $app.MainWindowTitle -eq "Rusty Icons - dark") { break }
+          }
           $app.Refresh()
-          if ($app.HasExited -or $app.MainWindowTitle -ne "Rusty Icons") { throw 'Window did not open' }
+          if ($app.HasExited -or $app.MainWindowTitle -ne "Rusty Icons - dark") { throw "Could not render gallery. Title $($app.MainWindowTitle)" }
           '{"version":1,"theme":"light","material":"solid"}' | Set-Content $env:RUSTYFILES_LOOK
-          Start-Sleep 2
-          if ($app.HasExited) { throw 'Window closed during appearance update' }
+          Start-Sleep 5
+          $app.Refresh()
+          if ($app.HasExited -or $app.MainWindowTitle -ne "Rusty Icons - light") { throw "Appearance update failed. Title $($app.MainWindowTitle)" }
           $remove = Start-Process target/release/rustyicons.exe -ArgumentList '--uninstall' -Wait -PassThru
           if ($remove.ExitCode -ne 0 -or !$app.WaitForExit(10000)) { throw 'Cleanup failed' }
           mkdir package

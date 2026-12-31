@@ -242,6 +242,7 @@ function setLook(v, running) {
     " " +
     wash * 100 +
     "%,transparent)";
+  if(native && gallery.children.length) post("rendered",v.theme);
 }
 function post(op, data) {
   if (native) window.ipc.postMessage(JSON.stringify({ op, data }));

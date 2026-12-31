@@ -5,11 +5,7 @@ mod format;
 mod shell;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{
-    env, fs,
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::{env, fs, path::PathBuf, time::Duration};
 use tao::{
     dpi::LogicalSize,
     event::{Event, WindowEvent},
@@ -140,7 +136,7 @@ fn run() -> Result<()> {
             fs::write(&stop, b"close")?;
             let session = fs::File::open(root.join("session.lock"));
             if let Ok(session) = session {
-                for _ in 0..50 {
+                for _ in 0..200 {
                     if session.try_lock().is_ok() {
                         break;
                     }
@@ -172,6 +168,33 @@ fn run() -> Result<()> {
                 .join("look.json")
         });
     let events = EventLoopBuilder::<String>::with_user_event().build();
+    // A hidden or idle WebView may have no redraws. Wake the host explicitly.
+    let ticker = events.create_proxy();
+    let change = root.join("change.lock");
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            if stop.exists() {
+                let _ = ticker.send_event("close".into());
+                // Leave time for normal window teardown. If the UI loop has stopped
+                // responding, exit this process only after the last disk edit is done.
+                std::thread::sleep(Duration::from_secs(3));
+                if let Ok(f) = fs::OpenOptions::new()
+                    .create(true)
+                    .write(true)
+                    .truncate(false)
+                    .open(&change)
+                {
+                    if f.lock().is_ok() {
+                        std::process::exit(0)
+                    }
+                }
+            }
+            if ticker.send_event("tick".into()).is_err() {
+                break;
+            }
+        }
+    });
     let updates = events.create_proxy();
     let cache = root.join("catalog.json");
     let mut refreshing = false;
@@ -212,10 +235,10 @@ fn run() -> Result<()> {
     let mut old = appearance(&look);
     configure(hwnd, &old, &mut attached);
     let mut status = None;
-    let mut next = Instant::now();
+
     events.run(move |event, _, flow| {
         let _keep = (&window, &instance);
-        *flow = ControlFlow::WaitUntil(next);
+        *flow = ControlFlow::Wait;
         match event {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
@@ -224,14 +247,11 @@ fn run() -> Result<()> {
                 rf_glass::detach(hwnd);
                 *flow = ControlFlow::Exit
             }
-            Event::MainEventsCleared if Instant::now() >= next => {
-                next = Instant::now() + Duration::from_millis(500);
-                *flow = ControlFlow::WaitUntil(next);
-                if stop.exists() {
-                    rf_glass::detach(hwnd);
-                    *flow = ControlFlow::Exit;
-                    return;
-                }
+            Event::UserEvent(s) if s == "close" => {
+                rf_glass::detach(hwnd);
+                *flow = ControlFlow::Exit;
+            }
+            Event::UserEvent(s) if s == "tick" => {
                 let v = appearance(&look);
                 if v != old {
                     configure(hwnd, &v, &mut attached);
@@ -356,7 +376,20 @@ fn run() -> Result<()> {
                                 .spawn()?;
                             Ok(String::new())
                         }
+                        Some("rendered") => {
+                            if env::var_os("RUSTYICONS_SMOKE").is_some() {
+                                window.set_title(if msg["data"] == "light" {
+                                    "Rusty Icons - light"
+                                } else {
+                                    "Rusty Icons - dark"
+                                });
+                            }
+                            Ok(String::new())
+                        }
                         Some("ready") => {
+                            if env::var_os("RUSTYICONS_SMOKE").is_some() {
+                                window.set_title("Rusty Icons - loading catalog");
+                            }
                             let data: Value = fs::read(&cache)
                                 .ok()
                                 .and_then(|b| serde_json::from_slice(&b).ok())

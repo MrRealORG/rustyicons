@@ -1,4 +1,4 @@
-# Rusty Icons 0.5.0 • Windows x64 experimental build
+# Rusty Icons 0.5.1 • Windows x64 experimental build
 
 Requires Windows 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Files build with local add-on support. Unsigned development build, cross-compiled on Linux. Test in a disposable Windows account before using it on your usual profile. No administrator access required.
 
@@ -12,7 +12,7 @@ Use **All icons** to pick individual items or choose **Folders only**. Click **U
 
 ## Install with the local catalog
 
-1. Extract the outer download. Keep the inner rustyicons-0.5.0-x64.zip intact. Exit Rusty Files completely.
+1. Extract the outer download. Keep the inner rustyicons-0.5.1-x64.zip intact. Exit Rusty Files completely.
 2. Open PowerShell in the extracted folder. Run the following with the location of your Rusty Files executable.
 
        .\Open-Addons.ps1 -RustyFiles "C:\path\to\rustyfiles.exe"
