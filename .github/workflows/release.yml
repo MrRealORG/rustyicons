@@ -1,0 +1,46 @@
+name: Windows add-on
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test and package the tagged source
+        shell: pwsh
+        run: |
+          $version = (Get-Content Cargo.toml | Select-String '^version="(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag must match the Cargo version" }
+          rustup default stable
+          cargo test --locked
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          cargo build --release --locked
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          mkdir package
+          Copy-Item target/release/rustyicons.exe,README.md,LICENSE,ICONS-COPYING,JSZip-license.md,Explore.png,assets.js -Destination package
+          Copy-Item credits package -Recurse
+          Copy-Item rf-glass/LICENSE package/HyperGlass-LICENSE.txt
+          Compress-Archive -Path package/* -DestinationPath "rustyicons-$version-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: rustyicons-*-x64.zip
+          if-no-files-found: error
+  release:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - name: Publish the tested archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Rusty Icons $GITHUB_REF_NAME" --notes "Experimental Windows x64 build. See the README for setup and restore instructions." rustyicons-*-x64.zip
