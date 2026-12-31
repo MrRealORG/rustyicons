@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod catalog;
+mod controls;
 mod download;
 mod format;
 mod shell;
@@ -75,7 +76,7 @@ fn main() {
             Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW},
             core::HSTRING,
         };
-        if !env::args().any(|a| a == "--uninstall") {
+        if !env::args().any(|a| matches!(a.as_str(), "--uninstall" | "--controls")) {
             unsafe {
                 let _ = MessageBoxW(
                     None,
@@ -152,11 +153,6 @@ fn run() -> Result<()> {
         }
         return Ok(());
     }
-    let instance = fs::File::create(root.join("session.lock"))?;
-    instance
-        .try_lock()
-        .context("Rusty Icons is already open. Switch to its window using Alt+Tab.")?;
-    let _ = fs::remove_file(&stop);
     let look = env::var_os("RUSTYFILES_LOOK")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -167,6 +163,14 @@ fn run() -> Result<()> {
                 .unwrap_or(&root)
                 .join("look.json")
         });
+    if env::args().nth(1).as_deref() == Some("--controls") {
+        return controls::open(root, look).map_err(anyhow::Error::msg);
+    }
+    let instance = fs::File::create(root.join("session.lock"))?;
+    instance
+        .try_lock()
+        .context("Rusty Icons is already open. Switch to its window using Alt+Tab.")?;
+    let _ = fs::remove_file(&stop);
     let events = EventLoopBuilder::<String>::with_user_event().build();
     // A hidden or idle WebView may have no redraws. Wake the host explicitly.
     let ticker = events.create_proxy();
@@ -199,6 +203,8 @@ fn run() -> Result<()> {
     let cache = root.join("catalog.json");
     let mut refreshing = false;
     let mut transferring = false;
+    let mut picker: Option<std::process::Child> = None;
+    let selection = root.join("selection.json");
     let packs = root.join("packs");
     fs::create_dir_all(&packs)?;
     let (tx, rx) = std::sync::mpsc::channel::<Result<Value>>();
@@ -244,14 +250,41 @@ fn run() -> Result<()> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
+                if let Some(mut child) = picker.take() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
                 rf_glass::detach(hwnd);
                 *flow = ControlFlow::Exit
             }
             Event::UserEvent(s) if s == "close" => {
+                if let Some(mut child) = picker.take() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
                 rf_glass::detach(hwnd);
                 *flow = ControlFlow::Exit;
             }
             Event::UserEvent(s) if s == "tick" => {
+                if let Some(child) = picker.as_mut() {
+                    if let Ok(Some(exit)) = child.try_wait() {
+                        picker = None;
+                        let result = if exit.success() {
+                            fs::read(&selection)
+                                .ok()
+                                .and_then(|bytes| {
+                                    serde_json::from_slice::<Vec<String>>(&bytes).ok()
+                                })
+                                .filter(|v| {
+                                    v.iter().all(|k| download::ALLOWED.contains(&k.as_str()))
+                                })
+                                .map_or(Value::Null, |v| json!(v))
+                        } else {
+                            json!(false)
+                        };
+                        let _ = web.evaluate_script(&format!("finishPicker({result})"));
+                    }
+                }
                 let v = appearance(&look);
                 if v != old {
                     configure(hwnd, &v, &mut attached);
@@ -314,6 +347,30 @@ fn run() -> Result<()> {
                     ensure!(s.len() < 48_000_000, "Library limit reached");
                     let msg: Value = serde_json::from_str(&s)?;
                     match msg["op"].as_str() {
+                        Some("controls") => {
+                            if picker.is_none() {
+                                let mask = msg["data"]["mask"].as_u64().unwrap_or_default();
+                                let mode = if msg["data"]["mode"] == "guide" {
+                                    "guide"
+                                } else {
+                                    "icons"
+                                };
+                                if selection.exists() {
+                                    fs::remove_file(&selection)?;
+                                }
+                                picker = std::process::Command::new(env::current_exe()?)
+                                    .env("RUSTYFILES_LOOK", &look)
+                                    .arg("--controls")
+                                    .arg(mask.to_string())
+                                    .arg(mode)
+                                    .spawn()
+                                    .ok();
+                                if picker.is_none() {
+                                    web.evaluate_script("finishPicker(false)")?;
+                                }
+                            }
+                            Ok(String::new())
+                        }
                         Some("download") => {
                             let id = msg["data"]
                                 .as_str()

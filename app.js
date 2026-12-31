@@ -512,34 +512,6 @@ function directButton(p) {
   };
   return b;
 }
-function feature() {
-  const box = document.getElementById("favoritesRow");
-  box.hidden = page !== 0 || ranking !== "Hot" || !!query.value;
-  if (box.hidden) return;
-  box.replaceChildren();
-  for (const p of [...builtin, ...state.local.slice(0, 3)]) {
-    const b = document.createElement("div");
-    b.className = "mini";
-    b.dataset.id = p.id;
-    b.classList.toggle("applied", state.current === p.id);
-    const cover = document.createElement("button");
-    cover.title = "Customize " + p.name;
-    const img = new Image();
-    img.src = p.images["folder-downloads"] || Object.values(p.images)[0];
-    const title = document.createElement("span");
-    title.textContent = p.name;
-    cover.append(img, title);
-    cover.onclick = () => edit(p);
-    const btn = document.createElement("button");
-    btn.className = "instant";
-    btn.textContent = "Apply";
-    btn.title = "Apply " + p.name + " to Explorer and Rusty Files";
-    btn.onclick = () => applyPack(p);
-    b.append(cover, btn);
-    box.append(b);
-  }
-}
-
 let catalog = [],
   ranking = "Hot",
   limit = 18,
@@ -705,21 +677,9 @@ function listing(p) {
   find(".name").textContent = p.name;
   find(".name").title = p.name;
   find(".name").onclick = find(".cover").onclick = () => details(p);
-  const avatar = document.createElement("i"),
-    handle = document.createElement("span");
-  avatar.setAttribute("aria-hidden", "true");
-  avatar.textContent = p.author[0]?.toUpperCase() || "?";
-  avatar.style.setProperty(
-    "--avatar",
-    "hsl(" +
-      Array.from(p.author).reduce(
-        (h, c) => (h * 31 + c.charCodeAt(0)) % 360,
-        0,
-      ) +
-      " 65% 77%)",
-  );
+  const handle = document.createElement("span");
   handle.textContent = p.author;
-  find(".by").append(avatar, handle);
+  find(".by").append(handle);
   find(".by").title = "View " + p.count + " packs by " + p.author;
   find(".by").onclick = () => authorView(p);
   const heart = find(".heart");
@@ -833,16 +793,40 @@ function toggle(id) {
   persist();
   if (page === 1 || !id.startsWith("ocs:")) show(page);
 }
+let featuredIndex = 0;
+function previewPack(step = 0) {
+  const band = document.getElementById("spotlight");
+  band.hidden = page !== 0 || ranking !== "Hot" || !!query.value || !!creatorFilter;
+  if (band.hidden) return;
+  featuredIndex = (featuredIndex + step + builtin.length) % builtin.length;
+  const pack = builtin[featuredIndex];
+  band.dataset.id = pack.id;
+  band.classList.toggle("applied", state.current === pack.id);
+  band.querySelector("h2").textContent = pack.name;
+  band.querySelector("small").textContent =
+    (featuredIndex ? "Included" : "Rusty Original") + " · " + Object.keys(pack.images).length + " icons";
+  const sample = band.querySelector("#sample");
+  sample.replaceChildren(...[2, 8, 1, 10, 4].map(i => {
+    const img = new Image();
+    img.alt = img.title = labels[i];
+    img.src = pack.images[keys[i]];
+    return img;
+  }));
+  if (step && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+    sample.animate([{opacity:0, transform:"translateX(" + step * 24 + "px)"}, {opacity:1, transform:"none"}], {duration:310,easing:"ease-out"});
+  band.querySelector("#tryApply").onclick = () => applyPack(pack);
+  band.querySelector("#customize").onclick = () => edit(pack);
+}
 function show(n) {
   if (n === 2) return edit(null);
   if (page !== n) document.querySelector("main").scrollTop = 0;
   page = n;
+  previewPack();
   dock.style.setProperty("--i", n);
   for (const [i, b] of Array.from(dock.children).entries())
     b.setAttribute("aria-current", i === n ? "page" : "false");
-  heading.textContent = Object.keys(paths)[n];
+  heading.textContent = n ? Object.keys(paths)[n] : "Icon Store";
   gallery.replaceChildren();
-  feature();
   [...dock.children].forEach((el, i) =>
     el.classList.toggle("active", i === page),
   );
@@ -1041,6 +1025,29 @@ function updateScope() {
   scopeButton.querySelector("span").textContent =
     count === keys.length ? "All icons" : count + " of " + keys.length;
 }
+let controlsMode = null;
+function fallbackControls(mode) {
+  if (mode === "guide") guide.showModal();
+  else chooseIcons();
+}
+function launchControls(mode) {
+  if (controlsMode || pending) return;
+  if (!native) return fallbackControls(mode);
+  controlsMode = mode;
+  const mask = keys.reduce((bits, k, i) =>
+    state.disabled?.includes(k) ? bits | (1 << i) : bits, 0);
+  post("controls", {mode, mask});
+}
+function finishPicker(disabled) {
+  const mode = controlsMode;
+  controlsMode = null;
+  if (disabled === false) return fallbackControls(mode);
+  if (!Array.isArray(disabled)) return;
+  state.disabled = disabled;
+  persist();
+  updateScope();
+  feedback("Selection saved. Click Apply on a pack to use it.");
+}
 function chooseIcons() {
   if (pending) return;
   choices.replaceChildren();
@@ -1072,14 +1079,12 @@ function pick(mode) {
   scopeCount();
 }
 saveChoice.onclick = () => {
-  state.disabled = Array.from(
+  const disabled = Array.from(
     choices.querySelectorAll("input:not(:checked)"),
     (b) => b.value,
   );
-  persist();
-  updateScope();
   scope.close();
-  feedback("Selection saved. Click Apply on a pack to use it.");
+  finishPicker(disabled);
 };
 function selectedImages(images) {
   const chosen = Object.fromEntries(
@@ -1099,9 +1104,9 @@ function restoreExplorer() {
   post("undo");
 }
 tools.innerHTML =
-  '<button id="scopeButton" onclick="chooseIcons()">' +
+  '<button id="scopeButton" onclick="launchControls(\'icons\')">' +
   svg("Explore") +
-  '<span>All icons</span></button><button onclick="guide.showModal()">' +
+  '<span>All icons</span></button><button onclick="launchControls(\'guide\')">' +
   svg("Info") +
   'Guide</button><button class="restore" onclick="restoreExplorer()">' +
   svg("Restore") +
