@@ -107,6 +107,31 @@ fn app_icon() -> Option<tao::window::Icon> {
     }
     tao::window::Icon::from_rgba(data, 64, 64).ok()
 }
+// Ask Windows for the default HTTPS handler even when Explorer is not the shell.
+// Callers construct the URL from fixed store hosts and numeric pack IDs.
+fn open_store(url: &str) -> Result<()> {
+    use windows::{
+        Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+        core::{HSTRING, w},
+    };
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &HSTRING::from(url),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    let code = result.0 as isize;
+    ensure!(
+        code > 32,
+        "Windows could not open the store link (code {code})"
+    );
+    Ok(())
+}
+
 fn run() -> Result<()> {
     let root = PathBuf::from(env::var_os("LOCALAPPDATA").unwrap()).join("RustyIcons");
     let config = env::var_os("RUSTYFILES_CONFIG_DIR")
@@ -428,9 +453,7 @@ fn run() -> Result<()> {
                                 Some("pling") => "www.pling.com",
                                 _ => "www.gnome-look.org",
                             };
-                            std::process::Command::new("explorer.exe")
-                                .arg(format!("https://{host}/p/{id}/"))
-                                .spawn()?;
+                            open_store(&format!("https://{host}/p/{id}/"))?;
                             Ok(String::new())
                         }
                         Some("rendered") => {
@@ -485,9 +508,7 @@ fn run() -> Result<()> {
                             Ok("Restored Explorer icons. Select Windows in Rusty Files.".into())
                         }
                         Some("browse") => {
-                            std::process::Command::new("explorer.exe")
-                                .arg("https://www.gnome-look.org/browse?cat=132&ord=latest")
-                                .spawn()?;
+                            open_store("https://www.gnome-look.org/browse?cat=132&ord=latest")?;
                             Ok(String::new())
                         }
                         _ => Ok(String::new()),

@@ -8,6 +8,7 @@ log="0.4"
 crossbeam-channel="0.5"
 windows = { version = "0.62", features = [
     "Data_Pdf",
+    "Foundation_Metadata",
     # Windows.Media.Ocr: the text in a picture, read on this PC in the user's installed languages (rf-win ocr.rs)
     "Globalization",
     "Graphics_Imaging",

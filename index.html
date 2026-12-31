@@ -256,30 +256,41 @@ header>div:first-child{display:grid;gap:3px}
 #tools button:hover svg{transform:translateY(-2px) scale(1.1)}
 #tools button:focus-visible,#clearSearch:focus-visible{outline:2px solid #56afff;outline-offset:1px}
 #searchbox{
-  display:flex;align-items:center;grid-column:1/-1;gap:5px;width:min(700px,100%);margin:0 auto;
-  height:62px;padding:0 16px;border-radius:24px;color:var(--dim);
-  background:linear-gradient(112deg,#248af831,transparent 29%,#5857ea10),color-mix(in srgb,var(--panel) 80%,transparent);
-  border-color:#76b8ff70;box-shadow:inset 0 1px 0 #ffffff20,-9px 0 32px #18b9ff19,8px 0 28px #416aff24;
-  transition:box-shadow .24s,border-color .24s;
+  position:relative;isolation:isolate;overflow:hidden;grid-column:1/-1;
+  display:flex;align-items:center;width:min(650px,100%);height:58px;
+  margin:2px auto;padding:0 14px 0 22px;border-radius:100px;
+  background:linear-gradient(115deg,#c0d8ff18,transparent 65%),color-mix(in srgb,var(--panel) 82%,transparent);
+  color:var(--dim);border:1px solid #d7edff26;
+  box-shadow:inset 0 1px 0 #ffffff21,0 6px 20px #0002;
+  transition:box-shadow .25s,border-color .25s;
 }
-#searchbox:focus-within{border-color:#73cdff;box-shadow:0 0 0 3px #48a6ff21,-8px 0 36px #12afff42,8px 0 36px #5154ff40}
-#searchbox label{display:flex;align-items:center;gap:14px;flex:1;min-width:0;height:100%;cursor:text}
-#searchbox label svg{width:40px;height:40px;filter:drop-shadow(0 3px 7px #258bff55);transition:transform .24s}
-#searchbox:focus-within label svg{transform:rotate(-9deg) scale(1.07)}
-#query{flex:1;min-width:0;width:100%;padding:10px 0;outline:0;color:var(--text);font-size:1.1em;letter-spacing:-.2px}
-#query::placeholder{color:var(--dim)}
+#searchbox:focus-within{
+  border-color:#67baffaa;box-shadow:0 0 0 3px #3c9aff24,0 6px 25px #298cff22;
+}
+#searchbox label{display:flex;align-items:center;gap:13px;flex:1;min-width:0;height:100%;cursor:text}
+#searchbox .lens{width:23px;height:23px;color:var(--text);opacity:.85;transition:color .2s}
+#searchbox:focus-within .lens{color:#60c9ff;opacity:1}
+.light #searchbox:focus-within .lens{color:#1760bf}
+#searchbox .wave{
+  position:absolute;z-index:-1;pointer-events:none;right:0;top:0;width:min(46%,300px);height:100%;
+  mask-image:linear-gradient(90deg,transparent,#000 56%);transition:opacity .3s,transform .55s;
+}
+#searchbox:focus-within .wave{transform:scale(1.08) translateX(-3%)}
+#searchbox:has(input:not(:placeholder-shown)) .wave{opacity:.12;transform:translateX(25%)}
+#query{flex:1;min-width:0;width:100%;padding:10px 0;outline:0;color:var(--text);font-size:1.16em;letter-spacing:-.3px}
+#query::placeholder{color:color-mix(in srgb,var(--text) 25%,var(--dim))}
 #query::-webkit-search-cancel-button{display:none}
-#searchbox kbd{font:500 12px system-ui;line-height:24px;min-width:26px;text-align:center;background:#8bb4ed12;box-shadow:0 1px 1px #0002;border:1px solid var(--edge);border-radius:7px;padding:0 6px}
 #clearSearch{padding:5px;border-radius:50%;color:var(--text);background:#8197b537}
 #clearSearch:hover{background:#8197b55e}
-#searchbox:has(:placeholder-shown) #clearSearch,#searchbox:has(input:not(:placeholder-shown)) kbd{display:none}
+#searchbox:has(:placeholder-shown) #clearSearch{display:none}
+@media(max-width:480px){#searchbox .wave{width:38%}}
+@media(forced-colors:active){#searchbox:focus-within{outline:2px solid Highlight}#searchbox .wave{display:none}}
 @media(max-width:730px){
   #tools button{padding:0 9px;gap:5px;font-size:.84em}
   #tools svg{width:25px;height:25px}
-  #searchbox{height:54px;padding:0 12px}
+  #searchbox{height:54px;padding:0 12px 0 18px}
   #searchbox label{gap:9px}
   #query{font-size:1em}
-  #searchbox kbd{display:none}
   header{gap:12px;margin-bottom:16px}
   h1{font-size:1.45em}
 }
@@ -287,12 +298,10 @@ header>div:first-child{display:grid;gap:3px}
   #tools button{width:clamp(57px,15.4vw,72px);flex-direction:column;height:52px;font-size:10px;gap:2px;padding:0}
   #tools svg{width:26px;height:26px}
   h1{font-size:1.22em}
-  #searchbox label svg{width:32px;height:32px}
 }
 @media(max-height:600px){
   header{gap:10px;margin-bottom:12px}
   #searchbox{height:48px}
-  #searchbox label svg{width:34px;height:34px}
 }
 </style>
 <main><header>
@@ -337,21 +346,30 @@ header>div:first-child{display:grid;gap:3px}
   </div>
   <div id="searchbox" role="search">
     <label for="query">
-      <svg viewBox="0 0 52 52" aria-hidden="true">
-        <defs>
-          <radialGradient id="lens" cx=".32" cy=".15" r=".9"><stop stop-color="#86fbff"/><stop offset=".56" stop-color="#1f9aff"/><stop offset=".86" stop-color="#2056dc"/><stop offset="1" stop-color="#5d99ff"/></radialGradient>
-          <linearGradient id="rim" x2=".35" y2="1"><stop stop-color="white"/><stop offset=".64" stop-color="#a2dfff"/><stop offset="1" stop-color="#719aff"/></linearGradient>
-        </defs>
-        <path d="M32 32L45 45" stroke="#3868bc" stroke-width="10" stroke-linecap="round"/>
-        <path d="M34 34L45 45" stroke="url(#rim)" stroke-width="8" stroke-linecap="round"/>
-        <path d="M36 33L46 43" stroke="white" opacity=".76" stroke-width="2.5" stroke-linecap="round"/>
-        <circle cx="21" cy="21" r="17.5" fill="url(#lens)" stroke="url(#rim)" stroke-width="3.5"/>
-        <path d="M9 20Q10 10 21 9" stroke="white" stroke-width="3" fill="none" opacity=".84" stroke-linecap="round"/>
-        <path d="M26 15Q27 21 32 22Q27 23 26 29Q25 23 20 22Q25 21 26 15" fill="white"/>
+      <svg class="lens" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" fill="none" aria-hidden="true">
+        <circle cx="10.3" cy="10.3" r="7.5"/><path d="M16 16L22 22" stroke-linecap="round"/>
       </svg>
-      <input id="query" type="search" aria-label="Search packs, creators and tags" placeholder="Search packs, creators or tags" autocomplete="off">
+      <input id="query" type="search" aria-label="Search packs, creators and tags" aria-keyshortcuts="Control+k" placeholder="Search icon packs" autocomplete="off">
+      <svg class="wave" viewBox="0 0 300 58" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="sheen" x2="1" y2=".15">
+            <stop stop-color="#3865ff" stop-opacity="0"/><stop offset=".57" stop-color="#1462ff" stop-opacity=".42"/><stop offset="1" stop-color="#665aff" stop-opacity=".7"/>
+          </linearGradient>
+          <linearGradient id="surf" x2=".15" y2="1">
+            <stop stop-color="#acfaff"/><stop offset=".22" stop-color="#17cfff"/><stop offset=".7" stop-color="#3286ff" stop-opacity=".45"/><stop offset="1" stop-color="#1357ff" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="crest" x2=".1" y2="1">
+            <stop stop-color="#d9faff"/><stop offset=".21" stop-color="#649bff"/><stop offset=".8" stop-color="#3024df" stop-opacity=".52"/>
+          </linearGradient>
+        </defs>
+        <rect width="300" height="58" fill="url(#sheen)"/>
+        <path d="M0 51C78 58 102 1 166 20S230 66 313 4V70H0Z" fill="url(#crest)" opacity=".62"/>
+        <path d="M0 48C94 53 126 61 175 29S261 9 315 46V76H0Z" fill="url(#surf)"/>
+        <path d="M0 47C94 52 126 60 175 28S261 8 315 45" fill="none" stroke="#bdfcff" stroke-opacity=".8"/>
+        <path d="M10 58C82 43 90 17 147 32S217 66 313 12V72H10Z" fill="url(#crest)" opacity=".85"/>
+        <path d="M0 65C88 64 119 45 184 45S258 13 316 28V75H0Z" fill="url(#surf)" opacity=".85"/>
+      </svg>
     </label>
-    <kbd aria-hidden="true">Ctrl</kbd><kbd aria-hidden="true">K</kbd>
     <button id="clearSearch" aria-label="Clear search" title="Clear search">
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5L15 15M5 15L15 5"/></svg>
     </button>
