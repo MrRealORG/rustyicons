@@ -1,4 +1,4 @@
-use crate::format::{ico, ini};
+use crate::format::{ico, icon_names, ini};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use serde_json::{Value, json};
@@ -21,7 +21,16 @@ use crate::download::ALLOWED;
 fn write_ini(p: &Path, bytes: &[u8], exists: bool) -> Result<()> {
     use std::io::Write;
     let mut f = if exists {
-        fs::OpenOptions::new().write(true).open(p)?
+        let before = attrs(p)?;
+        if before & 1 != 0 {
+            set(p, before & !1)?;
+        }
+        let opened = fs::OpenOptions::new().write(true).open(p);
+        // The write handle retains access after restoring the read-only bit.
+        if before & 1 != 0 {
+            set(p, before)?;
+        }
+        opened?
     } else {
         fs::File::create_new(p)?
     };
@@ -43,7 +52,7 @@ pub fn remove_generated(theme: &Path, all: bool) -> Result<()> {
     let dest = theme.join("256x256");
     if dest.exists() {
         attrs(&dest)?;
-        for k in ALLOWED {
+        for k in ALLOWED.iter().flat_map(|&key| icon_names(key)) {
             let path = dest.join(format!("{k}.png"));
             if path.try_exists()? {
                 fs::remove_file(path)?
@@ -61,7 +70,8 @@ pub fn remove_generated(theme: &Path, all: bool) -> Result<()> {
     }
     Ok(())
 }
-const FOLDERS: [(&str, GUID); 5] = [
+const FOLDERS: [(&str, GUID); 6] = [
+    ("user-desktop", FOLDERID_Desktop),
     ("folder-downloads", FOLDERID_Downloads),
     ("folder-documents", FOLDERID_Documents),
     ("folder-pictures", FOLDERID_Pictures),
@@ -70,11 +80,16 @@ const FOLDERS: [(&str, GUID); 5] = [
 ];
 const PC: &str = "{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
 const BIN: &str = "{645FF040-5081-101B-9F08-00AA002F954E}";
-const REG: [(&str, &str, &str); 4] = [
+const REG: [(&str, &str, &str); 5] = [
     ("computer", PC, ""),
     ("user-trash", BIN, "empty"),
     ("user-trash-full", BIN, "full"),
     ("user-trash", BIN, ""),
+    (
+        "network-workgroup",
+        "{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}",
+        "",
+    ),
 ];
 fn folder(id: &GUID) -> Result<PathBuf> {
     unsafe {
@@ -123,9 +138,127 @@ fn old_bytes(p: &Path) -> Result<Vec<u8>> {
     ensure!(p.metadata()?.len() < 262144, "Large desktop.ini");
     Ok(fs::read(p)?)
 }
-fn restore_folder(j: &Path, id: &GUID) -> Result<()> {
+// Folder paths only come from Windows' picker. The webview can clear the
+// selection, but cannot supply arbitrary paths for desktop.ini edits.
+pub fn pick_dirs(hwnd: isize) -> Result<Option<Vec<PathBuf>>> {
+    use windows::Win32::{
+        Foundation::{ERROR_CANCELLED, HWND},
+        System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+    };
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialog.SetOptions(
+            dialog.GetOptions()?
+                | FOS_PICKFOLDERS
+                | FOS_ALLOWMULTISELECT
+                | FOS_FORCEFILESYSTEM
+                | FOS_PATHMUSTEXIST
+                | FOS_DONTADDTORECENT,
+        )?;
+        dialog.SetTitle(&HSTRING::from(
+            "Choose folders to customize on the next Apply",
+        ))?;
+        if let Err(err) = dialog.Show(Some(HWND(hwnd as _))) {
+            if err.code() == ERROR_CANCELLED.to_hresult() {
+                return Ok(None);
+            }
+            return Err(err.into());
+        }
+        let items = dialog.GetResults()?;
+        let count = items.GetCount()?;
+        ensure!(count <= 64, "Choose at most 64 folders");
+        let mut paths = vec![];
+        for i in 0..count {
+            let item = items.GetItemAt(i)?;
+            let ptr = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let name = ptr.to_string();
+            CoTaskMemFree(Some(ptr.0.cast()));
+            let dir = PathBuf::from(name?);
+            validate_picked(&dir)?;
+            ensure!(
+                !FOLDERS
+                    .iter()
+                    .any(|(_, id)| folder(id).ok().as_ref() == Some(&dir)),
+                "Use All icons for {}",
+                dir.display()
+            );
+            if !paths.contains(&dir) {
+                paths.push(dir)
+            }
+        }
+        Ok(Some(paths))
+    }
+}
+fn validate_picked(dir: &Path) -> Result<()> {
+    use std::path::{Component, Prefix};
+    ensure!(
+        matches!(dir.components().next(),Some(Component::Prefix(p)) if matches!(p.kind(),Prefix::Disk(_)))
+            && dir.is_absolute()
+            && dir.parent().is_some()
+            && !dir.components().any(|c| matches!(c, Component::ParentDir)),
+        "Choose a local folder, not a drive root"
+    );
+    for ancestor in dir.ancestors() {
+        attrs(ancestor)?;
+    }
+    ensure!(dir.is_dir(), "Folder missing");
+    Ok(())
+}
+fn picked_dir(j: &Path) -> Result<PathBuf> {
     let v: Value = serde_json::from_slice(&fs::read(j)?)?;
-    let d = folder(id)?;
+    let d = PathBuf::from(v["dir"].as_str().context("Incomplete folder backup")?);
+    validate_picked(&d)?;
+    Ok(d)
+}
+fn picked_backups(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|s| s.to_str())
+                .and_then(|s| s.strip_prefix("picked-"))
+                .and_then(|s| s.strip_suffix(".json"))
+                .is_some_and(|s| s.parse::<u32>().is_ok())
+        })
+}
+pub fn picked(root: &Path) -> Vec<PathBuf> {
+    picked_backups(root)
+        .filter_map(|j| picked_dir(&j).ok())
+        .collect()
+}
+fn refresh_folder(dir: &Path) {
+    unsafe {
+        let h = HSTRING::from(dir.as_os_str());
+        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(h.as_ptr().cast()), None);
+        if let Some(parent) = dir.parent() {
+            let h = HSTRING::from(parent.as_os_str());
+            SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, Some(h.as_ptr().cast()), None);
+        }
+    }
+}
+pub fn host_selected(theme: &Path) -> bool {
+    let Some(config) = theme.parent().and_then(Path::parent) else {
+        return false;
+    };
+    let Ok(contents) = fs::read_to_string(config.join("settings.toml")) else {
+        return false;
+    };
+    let Ok(settings) = contents.parse::<toml::Table>() else {
+        return false;
+    };
+    settings
+        .get("icon_theme_pack")
+        .and_then(toml::Value::as_str)
+        == Some("RustyIcons")
+        && settings.get("icon_theme").and_then(toml::Value::as_str) == Some("freedesktop")
+}
+fn restore_folder(j: &Path, d: PathBuf) -> Result<()> {
+    let v: Value = serde_json::from_slice(&fs::read(j)?)?;
+    attrs(&d)?;
     ensure!(d.to_str() == v["dir"].as_str(), "Known folder moved");
     let p = d.join("desktop.ini");
     let now = old_bytes(&p)?;
@@ -148,15 +281,36 @@ fn restore_folder(j: &Path, id: &GUID) -> Result<()> {
     if v["readonly"] == false && a & 1 != 0 {
         set(&d, a & !1)?
     }
+    refresh_folder(&d);
     fs::remove_file(j)?;
     Ok(())
 }
 pub fn undo(root: &Path) -> Result<()> {
+    restore_previous(root, None)
+}
+fn restore_previous(root: &Path, mut report: Option<&mut Vec<String>>) -> Result<()> {
     let mut failures = vec![];
+    let journals: Vec<_> = picked_backups(root).collect();
+    for j in journals {
+        let dir = picked_dir(&j);
+        // Keep a missing directory's journal intact for a later Restore. A disconnected
+        // drive shouldn't block switching packs on all the other folders.
+        if let (Err(e), Some(notes)) = (&dir, report.as_mut()) {
+            if e.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            {
+                notes.push(format!("Missing folder. Kept backup {}.", j.display()));
+                continue;
+            }
+        }
+        if let Err(e) = dir.and_then(|dir| restore_folder(&j, dir)) {
+            failures.push(format!("{} ({e})", j.display()))
+        }
+    }
     for (k, id) in FOLDERS {
         let j = root.join(format!("{k}.json"));
         if j.exists() {
-            if let Err(e) = restore_folder(&j, &id) {
+            if let Err(e) = folder(&id).and_then(|d| restore_folder(&j, d)) {
                 failures.push(e.to_string())
             }
         }
@@ -191,8 +345,7 @@ pub fn undo(root: &Path) -> Result<()> {
     ensure!(failures.is_empty(), "{}", failures.join(", "));
     Ok(())
 }
-fn install_folder(root: &Path, id: &GUID, k: &str, icon: &str) -> Result<()> {
-    let d = folder(id)?;
+fn install_folder(root: &Path, d: PathBuf, k: &str, icon: &str) -> Result<()> {
     let a = attrs(&d)?;
     let p = d.join("desktop.ini");
     let old = old_bytes(&p)?;
@@ -209,13 +362,10 @@ fn install_folder(root: &Path, id: &GUID, k: &str, icon: &str) -> Result<()> {
     write_ini(&p, &new, file.is_some())?;
     set(&p, file.unwrap_or(32) | 6)?;
     set(&d, a | 1)?;
-    unsafe {
-        let h = HSTRING::from(d.as_os_str());
-        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(h.as_ptr().cast()), None)
-    };
+    refresh_folder(&d);
     Ok(())
 }
-pub fn apply(root: &Path, theme: &Path, images: &Value) -> Result<String> {
+pub fn apply(root: &Path, theme: &Path, images: &Value, picked: &[PathBuf]) -> Result<String> {
     let mut pngs = vec![];
     for (k, v) in images.as_object().context("Invalid icons")? {
         ensure!(ALLOWED.contains(&k.as_str()), "Invalid icon name");
@@ -226,7 +376,9 @@ pub fn apply(root: &Path, theme: &Path, images: &Value) -> Result<String> {
                 && bytes.get(16..24) == Some(&[0, 0, 1, 0, 0, 0, 1, 0]),
             "Expected 256px PNG"
         );
-        pngs.push((k, bytes))
+        // Validate and prepare every image before touching the existing theme.
+        let icon = ico(&bytes)?;
+        pngs.push((k, bytes, icon))
     }
     ensure!(!pngs.is_empty(), "Select a pack first");
     let owned = theme.join(".rustyicons");
@@ -234,7 +386,8 @@ pub fn apply(root: &Path, theme: &Path, images: &Value) -> Result<String> {
         !theme.exists() || owned.is_file(),
         "Existing RustyIcons folder belongs to another theme"
     );
-    undo(root)?;
+    let mut report = vec![];
+    restore_previous(root, Some(&mut report))?;
     remove_generated(theme, false)?;
     let dest = theme.join("256x256");
     fs::create_dir_all(&dest)?;
@@ -243,16 +396,48 @@ pub fn apply(root: &Path, theme: &Path, images: &Value) -> Result<String> {
         theme.join("index.theme"),
         "[Icon Theme]\nName=RustyIcons\nDirectories=256x256\n[256x256]\nSize=256\nType=Scalable\nMinSize=16\nMaxSize=256\nContext=Places\n",
     )?;
-    let mut report = vec![];
     let mut count = 0;
-    for (k, data) in pngs {
-        fs::write(dest.join(format!("{k}.png")), &data)?;
-        let path = root.join(format!("{k}.ico"));
-        fs::write(&path, ico(&data))?;
+    let slots = pngs.len();
+    let mut files = 0;
+    let mut folders = 0;
+    if !picked.is_empty() && images.get("folder").is_none() {
+        report.push("No generic Folder icon selected for your extra folders.".to_owned())
+    }
+    for (k, data, icon_data) in pngs {
+        for name in icon_names(k) {
+            fs::write(dest.join(format!("{name}.png")), &data)?;
+            files += 1;
+        }
+        if !(k == "folder" && !picked.is_empty())
+            && !FOLDERS.iter().any(|(name, _)| name == k)
+            && !REG.iter().any(|(name, _, _)| name == k)
+        {
+            continue;
+        }
+        // Explorer caches by file name. A different image must use a different path.
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        icon_data.hash(&mut hash);
+        let path = root.join(format!("{k}-{:016x}.ico", hash.finish()));
+        fs::write(&path, icon_data)?;
         let icon = path.to_str().context("Unsupported path")?;
+        if k == "folder" {
+            let mut i = 0u32;
+            for d in picked {
+                while root.join(format!("picked-{i}.json")).try_exists()? {
+                    i += 1;
+                }
+                match validate_picked(d)
+                    .and_then(|_| install_folder(root, d.clone(), &format!("picked-{i}"), icon))
+                {
+                    Ok(()) => folders += 1,
+                    Err(e) => report.push(format!("{}: {e}", d.display())),
+                }
+            }
+        }
         if let Some((_, id)) = FOLDERS.iter().find(|(name, _)| name == k) {
-            match install_folder(root, id, k, icon) {
-                Ok(()) => count += 1,
+            match folder(id).and_then(|d| install_folder(root, d, k, icon)) {
+                Ok(()) => folders += 1,
                 Err(e) => report.push(format!("{k}: {e}")),
             }
         }
@@ -278,8 +463,57 @@ pub fn apply(root: &Path, theme: &Path, images: &Value) -> Result<String> {
         }
     }
     notify();
+    let hint = if host_selected(theme) {
+        "If icons are cached, switch to Windows and back to RustyIcons."
+    } else {
+        "Select RustyIcons in Rusty Files → Appearance → File and folder icons."
+    };
     Ok(format!(
-        "Installed RustyIcons. {count} Explorer settings written. {} Select RustyIcons in Rusty Files once.",
+        "Rusty Files · {slots} icons ({files} names). Explorer · {folders} folders, {count} shell settings. {hint} {}",
         report.join(", ")
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn folder_roundtrip() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("RustyIcons-test-{}", std::process::id()));
+        fs::create_dir(&root)?;
+        let d = root.join("Personal");
+        fs::create_dir(&d)?;
+        let path = d.join("desktop.ini");
+        let journal = root.join("picked-0.json");
+        let old = b"[.ShellClassInfo]\r\nIconResource=old.ico,1\r\nInfoTip=keep\r\n";
+        fs::write(&path, old)?;
+        set(&path, 7)?;
+        let orig = attrs(&d)?;
+        let icon = r"C:\Icons\Folder.ico";
+        install_folder(&root, d.clone(), "picked-0", icon)?;
+        assert_eq!(fs::read(&path)?, ini(old, icon).unwrap());
+        assert_eq!(attrs(&d)? & 1, 1);
+        restore_folder(&journal, d.clone())?;
+        assert_eq!(fs::read(&path)?, old);
+        assert_eq!(attrs(&path)? & 7, 7);
+        assert_eq!(attrs(&d)? & 1, orig & 1);
+        assert!(!journal.exists());
+        set(&path, 32)?;
+        fs::remove_file(&path)?;
+        install_folder(&root, d.clone(), "picked-0", icon)?;
+        restore_folder(&journal, d.clone())?;
+        assert!(!path.exists());
+        fs::remove_dir(d)?;
+        let theme = root.join("icon-themes/RustyIcons");
+        let settings = root.join("settings.toml");
+        assert!(!host_selected(&theme));
+        fs::write(
+            &settings,
+            "icon_theme='freedesktop'\nicon_theme_pack='RustyIcons'\n",
+        )?;
+        assert!(host_selected(&theme));
+        fs::remove_file(settings)?;
+        fs::remove_dir(root)?;
+        Ok(())
+    }
 }

@@ -147,6 +147,46 @@ fn open_store(url: &str) -> Result<()> {
     Ok(())
 }
 
+fn change_icons(
+    root: &std::path::Path,
+    theme: &std::path::Path,
+    packs: &std::path::Path,
+    picked: &[PathBuf],
+    msg: &Value,
+) -> Result<String> {
+    match msg["op"].as_str() {
+        Some("apply") => shell::apply(root, theme, &msg["data"], picked),
+        Some("undo") => {
+            shell::undo(root)?;
+            if theme.join(".rustyicons").is_file() {
+                shell::remove_generated(theme, true)?
+            }
+            Ok("Restored Explorer icons. Select Windows in Rusty Files.".into())
+        }
+        Some("install") => {
+            let id = msg["data"]["id"]
+                .as_str()
+                .context("Missing pack ID")?
+                .parse::<u64>()?;
+
+            let png = &msg["data"]["images"];
+            let enabled = msg["data"]["enabled"].as_array().context("Select icons")?;
+            let mut subset = png.clone();
+            subset
+                .as_object_mut()
+                .context("Expected icons")?
+                .retain(|key, _| enabled.iter().any(|n| n.as_str() == Some(key.as_str())));
+            let note = shell::apply(root, theme, &subset, picked)?;
+            let temp = packs.join(format!("{id}.tmp"));
+            fs::write(&temp, serde_json::to_vec(png)?)?;
+            fs::rename(temp, packs.join(format!("{id}.json")))?;
+
+            Ok(note)
+        }
+        _ => anyhow::bail!("Unknown operation"),
+    }
+}
+
 fn run() -> Result<()> {
     let root = PathBuf::from(env::var_os("LOCALAPPDATA").unwrap()).join("RustyIcons");
     let config = env::var_os("RUSTYFILES_CONFIG_DIR")
@@ -188,7 +228,7 @@ fn run() -> Result<()> {
         }
         let _guard = lock()?;
         shell::undo(&root)?;
-        if env::args().any(|s| s == "--uninstall") && theme.join(".rustyicons").is_file() {
+        if theme.join(".rustyicons").is_file() {
             shell::remove_generated(&theme, true)?
         }
         return Ok(());
@@ -243,6 +283,9 @@ fn run() -> Result<()> {
     let cache = root.join("catalog.json");
     let mut refreshing = false;
     let mut transferring = false;
+    let mut editing: Option<std::thread::JoinHandle<(bool, Result<String>)>> = None;
+    let mut queued_save = None;
+    let mut picked = shell::picked(&root);
     let mut picker: Option<std::process::Child> = None;
     let selection = root.join("selection.json");
     let packs = root.join("packs");
@@ -253,8 +296,8 @@ fn run() -> Result<()> {
         .primary_monitor()
         .map(|m| m.size().to_logical::<f64>(m.scale_factor()))
         .unwrap_or(LogicalSize::new(1280., 900.));
-    let width = (size.width - 64.).clamp(420., 1140.);
-    let height = (size.height - 120.).clamp(360., 808.);
+    let width = (size.width - 64.).clamp(420., 924.);
+    let height = (size.height - 120.).clamp(360., 704.);
     let window = WindowBuilder::new()
         .with_window_icon(app_icon())
         .with_decorations(false)
@@ -294,6 +337,9 @@ fn run() -> Result<()> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
+                if let Some(writer) = editing.take() {
+                    let _ = writer.join();
+                }
                 if let Some(mut child) = picker.take() {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -302,6 +348,9 @@ fn run() -> Result<()> {
                 *flow = ControlFlow::Exit
             }
             Event::UserEvent(s) if s == "close" => {
+                if let Some(writer) = editing.take() {
+                    let _ = writer.join();
+                }
                 if let Some(mut child) = picker.take() {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -366,6 +415,24 @@ fn run() -> Result<()> {
                 }
                 let _ = web.evaluate_script("acceptCatalog(null,true)");
             }
+            Event::UserEvent(s) if s == "icons-finished" => {
+                if let Some(worker) = editing.take() {
+                    let (undo, result) = worker
+                        .join()
+                        .unwrap_or_else(|_| (false, Err(anyhow::anyhow!("Icon writer stopped"))));
+                    let ok = result.is_ok();
+                    if undo && ok {
+                        picked.clear();
+                    }
+                    let note = result.unwrap_or_else(|e| {
+                        format!("Could not finish: {e}. Use Restore for partial changes.")
+                    });
+                    let _ = web.evaluate_script(&format!("feedback({},{ok})", json!(note)));
+                    if let Some(save) = queued_save.take() {
+                        let _ = updates.send_event(save);
+                    }
+                }
+            }
             Event::UserEvent(s) if s == "pack-ready" => {
                 transferring = false;
                 if let Ok(outcome) = rx.try_recv() {
@@ -404,6 +471,21 @@ fn run() -> Result<()> {
                     ensure!(s.len() < 48_000_000, "Library limit reached");
                     let msg: Value = serde_json::from_str(&s)?;
                     match msg["op"].as_str() {
+                        Some("folders") => {
+                            if msg["data"] == "clear" {
+                                picked.clear();
+                            } else if msg["data"] == "pick" {
+                                if let Some(paths) = shell::pick_dirs(hwnd)? {
+                                    picked = paths;
+                                }
+                            }
+                            web.evaluate_script(&format!(
+                                "folderStatus({},{})",
+                                json!(picked),
+                                shell::host_selected(&theme)
+                            ))?;
+                            Ok(String::new())
+                        }
                         Some("controls") => {
                             if picker.is_none() {
                                 let mask = msg["data"]["mask"].as_u64().unwrap_or_default();
@@ -456,27 +538,43 @@ fn run() -> Result<()> {
                             }
                             Ok(String::new())
                         }
-                        Some("install") => {
-                            let id = msg["data"]["id"]
-                                .as_str()
-                                .context("Missing pack ID")?
-                                .parse::<u64>()?;
-                            let _guard = lock()?;
-                            let png = &msg["data"]["images"];
-                            let enabled =
-                                msg["data"]["enabled"].as_array().context("Select icons")?;
-                            let mut subset = png.clone();
-                            subset
-                                .as_object_mut()
-                                .context("Expected icons")?
-                                .retain(|key, _| {
-                                    enabled.iter().any(|n| n.as_str() == Some(key.as_str()))
-                                });
-                            let note = shell::apply(&root, &theme, &subset)?;
-                            let temp = packs.join(format!("{id}.tmp"));
-                            fs::write(&temp, serde_json::to_vec(png)?)?;
-                            fs::rename(temp, packs.join(format!("{id}.json")))?;
-                            Ok(note)
+                        Some("install" | "apply" | "undo") => {
+                            if editing.is_some() {
+                                return Ok(String::new());
+                            }
+                            let guard = lock()?;
+                            let events = updates.clone();
+                            let (root, theme, picked, packs) =
+                                (root.clone(), theme.clone(), picked.clone(), packs.clone());
+                            // Keep the WebView moving during rasterization and synchronous shell writes.
+                            editing = Some(
+                                std::thread::Builder::new()
+                                    .name("icon-writer".into())
+                                    .spawn(move || {
+                                        let undo = msg["op"] == "undo";
+                                        use windows::Win32::System::Com::{
+                                            COINIT_APARTMENTTHREADED, CoInitializeEx,
+                                            CoUninitialize,
+                                        };
+                                        let com = unsafe {
+                                            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+                                        };
+                                        let result = std::panic::catch_unwind(|| {
+                                            com.ok()?;
+                                            change_icons(&root, &theme, &packs, &picked, &msg)
+                                        })
+                                        .unwrap_or_else(|_| {
+                                            Err(anyhow::anyhow!("Could not process the icons"))
+                                        });
+                                        if com.is_ok() {
+                                            unsafe { CoUninitialize() };
+                                        }
+                                        drop(guard);
+                                        let _ = events.send_event("icons-finished".into());
+                                        (undo, result)
+                                    })?,
+                            );
+                            Ok(String::new())
                         }
                         Some("store") => {
                             let id = msg["data"]["id"].as_str().unwrap_or("").parse::<u64>()?;
@@ -521,23 +619,15 @@ fn run() -> Result<()> {
                             Ok(String::new())
                         }
                         Some("save") => {
+                            if editing.is_some() {
+                                queued_save = Some(s.clone());
+                                return Ok(String::new());
+                            }
                             let temp = root.join("library.tmp");
                             let _guard = lock()?;
                             fs::write(&temp, msg["data"].to_string())?;
                             fs::rename(temp, &library)?;
                             Ok(String::new())
-                        }
-                        Some("apply") => {
-                            let _guard = lock()?;
-                            shell::apply(&root, &theme, &msg["data"])
-                        }
-                        Some("undo") => {
-                            let _guard = lock()?;
-                            shell::undo(&root)?;
-                            if theme.join(".rustyicons").is_file() {
-                                shell::remove_generated(&theme, true)?
-                            }
-                            Ok("Restored Explorer icons. Select Windows in Rusty Files.".into())
                         }
                         Some("browse") => {
                             open_store("https://www.gnome-look.org/browse?cat=132&ord=latest")?;

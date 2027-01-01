@@ -21,6 +21,12 @@ pub const ALLOWED: &[&str] = &[
     "video-x-generic",
     "audio-x-generic",
     "application-x-executable",
+    "package-x-generic",
+    "x-office-document",
+    "x-office-spreadsheet",
+    "x-office-presentation",
+    "text-x-source",
+    "application-x-iso",
 ];
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
@@ -166,7 +172,27 @@ fn select(icons: &mut Icons, path: &str, mut reader: impl Read) -> Result<()> {
         "computer-laptop" | "computer-desktop" | "this-pc" => "computer",
         "trash" | "trash-empty" | "user-trash-empty" => "user-trash",
         "trash-full" => "user-trash-full",
-        "folder-blue" | "inode-directory" => "folder",
+        "folder-blue" | "inode-directory" | "directory" | "folder-closed" => "folder",
+        "folder-picture" | "user-pictures" => "folder-pictures",
+        "user-documents" => "folder-documents",
+        "user-music" => "folder-music",
+        "user-videos" => "folder-videos",
+        "application-zip"
+        | "application-x-zip"
+        | "application-x-7z-compressed"
+        | "application-x-tar"
+        | "application-x-archive"
+        | "archive" => "package-x-generic",
+        "application-msword" | "application-vnd.oasis.opendocument.text" => "x-office-document",
+        "application-vnd.ms-excel" | "application-vnd.oasis.opendocument.spreadsheet" => {
+            "x-office-spreadsheet"
+        }
+        "application-vnd.ms-powerpoint" | "application-vnd.oasis.opendocument.presentation" => {
+            "x-office-presentation"
+        }
+        "application-json" | "text-x-script" | "text-x-python" | "text-x-javascript"
+        | "text-x-rust" | "text-html" => "text-x-source",
+        "application-x-cd-image" => "application-x-iso",
         _ => clean,
     };
     if !ALLOWED.contains(&key) {
@@ -344,6 +370,25 @@ mod tests {
         assert!(!allowed("http://files06.pling.com/a"));
         assert!(!allowed("https://files06.pling.com@localhost/"));
         assert!(allowed("https://files06.pling.com/a"))
+    }
+    #[test]
+    fn files_without_folders() {
+        let mut icons = Icons::new();
+        for (name, key) in [
+            ("application-zip", "package-x-generic"),
+            ("application-msword", "x-office-document"),
+            ("text-x-rust", "text-x-source"),
+            ("application-x-cd-image", "application-x-iso"),
+        ] {
+            select(
+                &mut icons,
+                &format!("theme/mimetypes/{name}.svg"),
+                b"<svg/>".as_slice(),
+            )
+            .unwrap();
+            assert!(icons.contains_key(key));
+        }
+        assert_eq!(icons.len(), 4);
     }
     #[test]
     fn skip_scripts() {

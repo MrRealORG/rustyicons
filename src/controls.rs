@@ -5,7 +5,7 @@ use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
-const LABELS: [&str; 22] = [
+const LABELS: [&str; ALLOWED.len()] = [
     "Folder",
     "Downloads",
     "Documents",
@@ -28,9 +28,15 @@ const LABELS: [&str; 22] = [
     "Video",
     "Audio",
     "Program",
+    "Archives",
+    "Documents (Office)",
+    "Spreadsheets",
+    "Presentations",
+    "Source code",
+    "Disk images",
 ];
 struct Controls {
-    on: [bool; 22],
+    on: [bool; ALLOWED.len()],
     tab: usize,
     look: PathBuf,
     out: PathBuf,
@@ -90,11 +96,11 @@ fn guide(ui: &mut Ui, height: f32) {
         ),
         (
             "2   Choose icons",
-            "Select the items you want to change. Your choice carries over to other packs.",
+            "Pick items in All icons. To include other Explorer folders, enable Folder and use Folders → Choose folders.",
         ),
         (
             "3   Apply",
-            "Click Apply on a pack. In Rusty Files, choose RustyIcons under Appearance → File and folder icons once.",
+            "Apply a pack. Under Appearance → File and folder icons, choose RustyIcons. If cached, switch to Windows and back.",
         ),
         (
             "4   Restore",
@@ -123,7 +129,7 @@ impl Controls {
                 self.on.fill(true)
             }
             if ui.button("Folders only").clicked() {
-                self.on = std::array::from_fn(|i| ALLOWED[i].starts_with("folder"))
+                self.on = std::array::from_fn(|i| i < 8)
             }
             if ui.button("Clear").clicked() {
                 self.on.fill(false)

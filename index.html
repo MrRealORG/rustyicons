@@ -173,28 +173,6 @@ h1{font-size:1.85em;letter-spacing:-1px;line-height:1.12}
 @media(max-width:550px){#sorting{overflow:auto}}
 @media(max-height:600px){main{padding-top:8px}}
 @media(max-width:600px){h1{font-size:1.3em}}
-#spotlight{display:grid;grid-template-columns:auto 1fr auto;align-items:center;isolation:isolate;overflow:hidden;position:relative;padding:22px 28px;margin:0 0 18px;border-radius:26px;color:white;background:radial-gradient(ellipse 43% 180% at 68% 120%,#419fff85,transparent),radial-gradient(ellipse at 90% 10%,#4949be77,transparent 54%),linear-gradient(115deg,#121f41,#143878 57%,#101a3a);box-shadow:inset 0 0 0 1px #ffffff22,0 8px 26px #0001}
-#spotlight:before,#spotlight:after{content:"";position:absolute;z-index:-1;pointer-events:none;width:95%;height:235%;border-radius:50%;left:26%;bottom:31%;transform:rotate(-9deg);box-shadow:0 2px 5px #6cdcff44,0 15px 38px #1e98ff70,0 29px 110px #31caff65,inset 0 -30px 66px #2983ff30}
-#spotlight:after{left:18%;bottom:-179%;box-shadow:0 -2px 3px #b7e3ff44,0 -19px 60px #8a7aff55}
-#spotlight small{font-weight:600;color:#b0dafa;font-size:.78em;letter-spacing:.08em;text-transform:uppercase}
-#spotlight h2{font-size:2.35em;letter-spacing:-1.2px;margin:1px 0 12px}
-#spotlight button{border-radius:22px;background:#ffffff1a;font-size:.88em;font-weight:600;backdrop-filter:blur(14px)}
-#spotlight button:hover{background:#fff4}
-#spotlight #tryApply{color:#12316c;background:white;padding-inline:22px;margin-right:6px}
-#spotlight.applied #tryApply:before{content:"✓"}
-#spotlight .turn{display:flex;align-self:end;gap:6px}
-#spotlight .turn button{width:34px;height:34px;padding:0}
-#sample{display:flex;align-items:center;justify-content:center;gap:clamp(1px,1vw,16px)}
-#sample img{width:clamp(48px,7.2vw,112px);aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 14px 10px #08194155);transform:translateY(var(--y)) rotate(var(--r));transition:transform .3s cubic-bezier(.2,.9,.3,1.4)}
-#sample img:nth-child(1){--r:-13deg;--y:10px}
-#sample img:nth-child(2){--r:7deg;--y:-13px}
-#sample img:nth-child(3){--r:-6deg;--y:0;width:clamp(72px,10vw,150px)}
-#sample img:nth-child(4){--r:12deg;--y:-13px}
-#sample img:nth-child(5){--r:9deg;--y:12px}
-#sample img:hover{transform:translateY(-8px) scale(1.22)}
-@media(max-width:890px){#sample img:nth-child(1),#sample img:nth-child(5){display:none}#spotlight{padding:17px}}
-@media(max-width:660px){#spotlight{grid-template-columns:auto 1fr;gap:10px}#spotlight h2{font-size:1.7em}#spotlight .turn{position:absolute;right:12px;bottom:12px}#sample{align-self:start;margin-top:5px}#sample img{max-width:11vw}#spotlight button{padding:8px}}
-@media(max-width:410px){#sample img:not(:nth-child(3)){display:none}#sample img{max-width:54px}}
 /* A floating shelf. Scroll padding keeps the last row above it. */
 body{--foot:116px}
 main{padding-bottom:var(--foot);scroll-padding-bottom:var(--foot);mask-image:linear-gradient(black calc(100% - var(--foot)),#0004 100%)}
@@ -271,20 +249,13 @@ header>div:first-child{display:grid;gap:3px}
 #searchbox .lens{width:23px;height:23px;color:var(--text);opacity:.85;transition:color .2s}
 #searchbox:focus-within .lens{color:#60c9ff;opacity:1}
 .light #searchbox:focus-within .lens{color:#1760bf}
-#searchbox .wave{
-  position:absolute;z-index:-1;pointer-events:none;right:0;top:0;width:min(46%,300px);height:100%;
-  mask-image:linear-gradient(90deg,transparent,#000 56%);transition:opacity .3s,transform .55s;
-}
-#searchbox:focus-within .wave{transform:scale(1.08) translateX(-3%)}
-#searchbox:has(input:not(:placeholder-shown)) .wave{opacity:.12;transform:translateX(25%)}
 #query{flex:1;min-width:0;width:100%;padding:10px 0;outline:0;color:var(--text);font-size:1.16em;letter-spacing:-.3px}
 #query::placeholder{color:color-mix(in srgb,var(--text) 25%,var(--dim))}
 #query::-webkit-search-cancel-button{display:none}
 #clearSearch{padding:5px;border-radius:50%;color:var(--text);background:#8197b537}
 #clearSearch:hover{background:#8197b55e}
 #searchbox:has(:placeholder-shown) #clearSearch{display:none}
-@media(max-width:480px){#searchbox .wave{width:38%}}
-@media(forced-colors:active){#searchbox:focus-within{outline:2px solid Highlight}#searchbox .wave{display:none}}
+@media(forced-colors:active){#searchbox:focus-within{outline:2px solid Highlight}}
 @media(max-width:730px){
   #tools button{padding:0 9px;gap:5px;font-size:.84em}
   #tools svg{width:25px;height:25px}
@@ -334,10 +305,95 @@ main{height:calc(100dvh - var(--title-height))}
   #brand svg{width:26px;height:26px}
   #caption button{height:29px}
 }
+/* Compact collection and appearance settings */
+body{--title-height:43px;--foot:92px;--surface:color-mix(in srgb,var(--panel) 76%,transparent);--round:17px}
+body:not(.light){--edge:#dfebff1a}
+body[data-mode=glass]:not(.light){background-image:radial-gradient(ellipse 90% 80% at 5% 0,#456fae27,transparent),radial-gradient(ellipse 70% 70% at 95% 90%,#7871dc18,transparent)!important}
+main{background:none;padding:16px clamp(12px,2vw,32px) var(--foot);scrollbar-gutter:stable both-edges}
+#titlebar{padding:0 12px 0 18px;border:0;background:transparent;box-shadow:none}
+#titlebar strong{font-size:.92em}
+#brand svg{width:27px;height:27px}
+#themeButton{margin-left:auto;gap:6px;padding:5px 10px;font-size:12px;color:var(--dim)}
+#themeButton svg{width:17px;height:17px}
+#caption{margin-left:0}
+header{display:flex;gap:12px;margin-bottom:14px}
+header>div:first-child:has(#totals:not([hidden])){display:none}
+header>div:first-child{flex:1}
+h1{font-size:1.35em}
+#searchbox{order:-1;margin:0;flex:1;min-width:0;max-width:none;height:42px;border-radius:14px;padding:0 10px 0 14px;box-shadow:inset 0 1px #fff1;background:var(--surface);border:1px solid var(--edge)}
+#searchbox .lens{width:18px;height:18px}
+#query{font-size:.95em}
+#searchbox label{gap:9px}
+#searchbox:focus-within{border-color:#71aaf2;box-shadow:0 0 0 3px #569cfa22}
+#tools{height:42px;padding:3px;border-radius:14px;box-shadow:inset 0 1px #fff1}
+#tools button{width:auto;height:34px;flex-direction:row;gap:6px;padding:0 10px;border-radius:10px;font-size:.83em}
+#tools svg{width:20px;height:20px}
+#spotlight{display:flex;align-items:center;gap:12px;padding:15px 20px;position:relative;border:1px solid var(--edge);border-radius:var(--round);background:linear-gradient(105deg,#699ffa16,#afabff08),var(--surface);margin-bottom:13px}
+#spotlight h2{font-size:1.35em;letter-spacing:-.5px}
+#spotlight small{font-size:.77em;white-space:nowrap;color:var(--dim)}
+#spotlight .turn{display:flex;gap:3px}
+#spotlight button{font-size:.84em;padding:8px 11px;border-radius:12px;font-weight:550}
+#spotlight .turn button{width:27px;height:30px;padding:0;color:var(--dim)}
+#spotlight .turn svg{width:16px}
+#spotlight #tryApply{background:#3079ee;color:white;padding-inline:17px}
+#spotlight #tryApply:hover{background:#1964dc}
+#spotlight.applied #tryApply:before{content:"✓"}
+#customize{background:#97a2bc19}
+#sample{display:flex;align-items:center;justify-content:center;flex:1;gap:clamp(6px,1.4vw,18px)}
+#sample img{width:clamp(32px,4.5vw,56px);aspect-ratio:1;transition:transform .2s;filter:drop-shadow(0 4px 4px #0002)}
+#sample img:hover{transform:translateY(-3px) scale(1.1)}
+.pixelArt img{image-rendering:pixelated}
+#filters{margin-bottom:12px}
+#sorting button,#sync{font-size:.82em;padding:7px 10px}
+#gallery,#gallery:has(.listing){gap:15px}
+#gallery:has(article){grid-template-columns:repeat(3,minmax(0,1fr))}
+#gallery article{padding:6px;border-radius:var(--round);box-shadow:0 3px 12px #0000000a;background:var(--surface)}
+#gallery .cover{border-radius:12px;aspect-ratio:1.87}
+#gallery .heart{width:29px;height:29px;right:12px;top:12px}
+#gallery .meta{padding:10px 6px 5px;gap:2px 7px}
+#gallery .name{font-size:.94em}
+#gallery :is(.direct,.action){font-size:.8em;padding:7px 11px}
+#gallery .numbers{font-size:.68em;gap:6px}
+#gallery .by{font-size:.77em}
+#dock{width:min(350px,95vw);bottom:10px;border-radius:23px;padding:5px 6px}
+#dock button{height:61px;gap:3px;font-size:11px;border-radius:17px}
+#dock svg{width:33px;height:33px}
+#toast{max-height:40vh;overflow:auto;font-size:.88em;width:max-content;z-index:4}
+#folderPanel,#stylesPanel{width:min(440px,94vw);font-size:14px;line-height:1.5}
+#folderPanel p,#stylesPanel p{color:var(--dim)}
+#folderPanel h3{font-size:1em;margin-bottom:0}
+#targetList{padding-left:18px;font-size:.89em;max-height:120px;overflow:auto}
+#targetList:empty,#reportText:empty{display:none}
+#reportText,#targetList{overflow-wrap:anywhere}
+#reportText{padding:10px;background:#809aca12;border-radius:10px}
+#stylesPanel .swatches{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.swatches button{flex-direction:column;border:1px solid var(--edge);font-size:.94em}
+.swatches i{width:100%;height:54px;border-radius:9px;display:grid;place-items:center}
+.swatches i:before{content:"";width:72%;height:29px;border-radius:7px;background:#ffffff45;border:1px solid #ffffff99;box-shadow:0 3px 8px #0002}
+.swatches button[aria-pressed=true]{border-color:#56a4ff;background:#539fff14}
+[data-style=glass] i{background:linear-gradient(130deg,#4b849f,#b8cafa)}
+[data-style=pearl] i{background:#e1e5ee}
+[data-style=ink] i{background:#141621}
+[data-style=pixel] i{background:repeating-conic-gradient(#132347 0% 25%,#203555 0% 50%) 0/12px 12px}
+[data-style=pixel] i:before{border-radius:0;border:2px solid #79e9bf;background:#47d0ac4d}
+body[data-mode=pixel]{--round:4px;--edge:#96c6fb46;--surface:#192742}
+body[data-mode=pixel] main{background-image:radial-gradient(#9aadd619 1px,transparent 1px);background-size:12px 12px}
+body[data-mode=pixel] :is(button,dialog,#searchbox,#tools,#dock,#spotlight,.cover,.direct,.action){border-radius:4px!important}
+body[data-mode=pixel] #spotlight,body[data-mode=pixel] #dock{box-shadow:0 3px #050c19;border:2px solid #6ba4cc}
+body[data-mode=pixel] #tryApply{color:#0b2332!important;background:#7be8c5!important}
+body[data-mode=pixel] .name{letter-spacing:-.5px}
+@media(min-width:1180px){#gallery:has(article){grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:970px){#gallery .numbers span:nth-child(2){display:none}#sample img:nth-child(n+6){display:none}}
+@media(max-width:810px){#gallery:has(article){grid-template-columns:repeat(2,minmax(0,1fr))}#sample img:nth-child(n+5){display:none}#spotlight{padding:12px;gap:7px}#tools button{padding:0 7px}}
+@media(max-width:720px){#tools button:not(#scopeButton) span{display:none}#tools button:not(#scopeButton){width:36px}#sample img:nth-child(n+4){display:none}#spotlight .turn{gap:0}#sorting{gap:0}#sorting button,#sync{padding:7px;font-size:12px}}
+@media(max-width:555px){#gallery:has(article){grid-template-columns:1fr}header{flex-wrap:wrap;gap:8px}#searchbox{flex:1 0 100%}#tools{margin:0;width:100%;justify-content:space-around}#tools button:not(#scopeButton) span{display:inline}#tools button:not(#scopeButton){width:auto}#sample{display:none}#spotlight{justify-content:space-between}#sorting{flex-wrap:nowrap;overflow:auto}#sorting button{white-space:nowrap}#themeButton span{display:none}#titlebar{padding:0 6px}#caption button{width:34px}#spotlight button{padding:7px}#spotlight small{font-size:10px}#gallery .numbers span:nth-child(2){display:flex}}
+@media(max-width:465px){#tools button:not(#scopeButton) span{display:none}#tools button:not(#scopeButton){width:38px}#spotlight #customize{display:none}#spotlight small{display:none}#spotlight h2{font-size:14px}}
+body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
 </style>
 <div id="titlebar">
   <button id="brand" title="About Rusty Icons" aria-label="About Rusty Icons" onclick="about.showModal()"><!--LOGO--></button>
   <strong>Rusty Icons</strong>
+  <button id="themeButton" onclick="openStyles()" aria-label="Appearance" title="Appearance"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.7" fill="none"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg><span>Appearance</span></button>
   <div id="caption" role="group" aria-label="Window controls" hidden>
     <button data-action="minimize" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 16 16"><path d="M2.5 8h11"/></svg></button>
     <button data-action="maximize" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/></svg></button>
@@ -363,7 +419,11 @@ main{height:calc(100dvh - var(--title-height))}
       </svg>
       <span>All icons</span>
     </button>
-    <button onclick="launchControls('guide')">
+    <button id="folderButton" onclick="openFolders()" aria-label="Folders and file icons" title="Folders and file icons">
+      <svg viewBox="0 0 24 24"><path d="M2 7Q2 4 5 4H10L13 7H19Q22 7 22 10V17Q22 20 19 20H5Q2 20 2 17Z" fill="#3394ee"/><rect x="2" y="9" width="20" height="11" rx="3" fill="#69c9ff"/></svg>
+      <span id="folderCount">Folders</span>
+    </button>
+    <button id="guideButton" aria-label="Guide" title="Guide" onclick="launchControls('guide')">
       <svg viewBox="0 0 40 40" aria-hidden="true">
         <defs>
           <linearGradient id="page" x2=".2" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#cbe3ff"/></linearGradient>
@@ -376,7 +436,7 @@ main{height:calc(100dvh - var(--title-height))}
       </svg>
       <span>Guide</span>
     </button>
-    <button class="restore" onclick="restoreExplorer()" title="Restore previous Explorer icons">
+    <button class="restore" aria-label="Restore" onclick="restoreExplorer()" title="Restore previous Explorer icons">
       <svg viewBox="0 0 40 40" aria-hidden="true">
         <defs><linearGradient id="undoRed" x2=".2" y2="1"><stop stop-color="#ff9e92"/><stop offset=".55" stop-color="#ff4f5c"/><stop offset="1" stop-color="#d61d40"/></linearGradient></defs>
         <circle cx="20" cy="20" r="17.7" fill="url(#undoRed)" stroke="#ff9595"/>
@@ -391,25 +451,6 @@ main{height:calc(100dvh - var(--title-height))}
         <circle cx="10.3" cy="10.3" r="7.5"/><path d="M16 16L22 22" stroke-linecap="round"/>
       </svg>
       <input id="query" type="search" aria-label="Search packs, creators and tags" aria-keyshortcuts="Control+k" placeholder="Search icon packs" autocomplete="off">
-      <svg class="wave" viewBox="0 0 300 58" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="sheen" x2="1" y2=".15">
-            <stop stop-color="#3865ff" stop-opacity="0"/><stop offset=".57" stop-color="#1462ff" stop-opacity=".42"/><stop offset="1" stop-color="#665aff" stop-opacity=".7"/>
-          </linearGradient>
-          <linearGradient id="surf" x2=".15" y2="1">
-            <stop stop-color="#acfaff"/><stop offset=".22" stop-color="#17cfff"/><stop offset=".7" stop-color="#3286ff" stop-opacity=".45"/><stop offset="1" stop-color="#1357ff" stop-opacity="0"/>
-          </linearGradient>
-          <linearGradient id="crest" x2=".1" y2="1">
-            <stop stop-color="#d9faff"/><stop offset=".21" stop-color="#649bff"/><stop offset=".8" stop-color="#3024df" stop-opacity=".52"/>
-          </linearGradient>
-        </defs>
-        <rect width="300" height="58" fill="url(#sheen)"/>
-        <path d="M0 51C78 58 102 1 166 20S230 66 313 4V70H0Z" fill="url(#crest)" opacity=".62"/>
-        <path d="M0 48C94 53 126 61 175 29S261 9 315 46V76H0Z" fill="url(#surf)"/>
-        <path d="M0 47C94 52 126 60 175 28S261 8 315 45" fill="none" stroke="#bdfcff" stroke-opacity=".8"/>
-        <path d="M10 58C82 43 90 17 147 32S217 66 313 12V72H10Z" fill="url(#crest)" opacity=".85"/>
-        <path d="M0 65C88 64 119 45 184 45S258 13 316 28V75H0Z" fill="url(#surf)" opacity=".85"/>
-      </svg>
     </label>
     <button id="clearSearch" aria-label="Clear search" title="Clear search">
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5L15 15M5 15L15 5"/></svg>
@@ -418,14 +459,36 @@ main{height:calc(100dvh - var(--title-height))}
 </header>
 
 <section id="spotlight" aria-label="Featured packs" hidden>
-  <div><small></small><h2 aria-live="polite"></h2><button id="tryApply">Apply</button><button id="customize">Customize</button></div>
-  <div id="sample"></div>
+  <div><h2 aria-live="polite"></h2><small></small></div>
+  <div id="sample"></div><button id="tryApply">Apply</button><button id="customize">Customize</button>
   <div class="turn">
     <button aria-label="Previous pack" onclick="previewPack(-1)"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 6L9 12L15 18"/></svg></button>
     <button aria-label="Next pack" onclick="previewPack(1)"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6L15 12L9 18"/></svg></button>
   </div>
 </section>
 <div id="filters" class="row"><div id="sorting"></div><span id="matchCount"></span><button id="sync">↻ Refresh</button></div><div id="gallery"></div><button id="more" hidden></button></main>
+<dialog id="stylesPanel" aria-label="Appearance">
+  <div class="row"><h2>Appearance</h2><button onclick="stylesPanel.close()">Done</button></div>
+  <div class="swatches">
+    <button data-style="glass" onclick="appearanceMode('glass')"><i></i>Glass</button>
+    <button data-style="pearl" onclick="appearanceMode('pearl')"><i></i>Pearl</button>
+    <button data-style="ink" onclick="appearanceMode('ink')"><i></i>Ink</button>
+    <button data-style="pixel" onclick="appearanceMode('pixel')"><i></i>Pixel</button>
+  </div>
+  <p>Glass follows Rusty Files. To change folder and file icons too, apply a pack in Explore.</p>
+</dialog>
+<dialog id="folderPanel" aria-label="Where icons appear">
+  <div class="row"><h2>Where icons appear</h2><button onclick="folderPanel.close()">Done</button></div>
+  <h3>Rusty Files</h3>
+  <p id="hostInfo"></p>
+  <p>File icons appear in lists. Thumbnails and custom app icons may take priority.</p>
+  <h3>Windows Explorer</h3>
+  <p>Personal folders, This PC, Network and the Recycle Bin use matching icons. For other folders, select them below, enable Folder in All icons and apply a pack. Subfolders stay unchanged.</p>
+  <ul id="targetList"></ul>
+  <div class="row"><button class="action" onclick="requestDirs('pick')">Choose folders…</button><button id="clearDirs" hidden onclick="requestDirs('clear')">Clear selection</button></div>
+  <p>Apply replaces your last selection. Restore undoes folder changes.</p>
+  <p id="reportText"></p>
+</dialog>
 <dialog id="scope"><div class="row"><h2>Choose icons</h2><button onclick="scope.close()">Cancel</button></div>
 <p>Choose what changes the next time you apply a pack. Unchecked icons return to their defaults or previous Explorer settings.</p>
 <div class="row optionbar"><button onclick="pick('all')">Select all</button><button onclick="pick('folders')">Folders only</button><button onclick="pick('none')">Clear</button></div>
@@ -433,7 +496,7 @@ main{height:calc(100dvh - var(--title-height))}
 <dialog id="guide"><div class="row"><h2>Make it yours</h2><button onclick="guide.close()">Done</button></div>
 <div class="step"><b>1</b><div><strong>Find a look</strong><p>Search by pack, creator or tag. Click a heart to keep a favorite.</p></div></div>
 <div class="step"><b>2</b><div><strong>Choose your icons</strong><p>Open All icons and uncheck anything you want to leave out. Click Apply on a pack to update supported Explorer icons.</p></div></div>
-<div class="step"><b>3</b><div><strong>Connect Rusty Files once</strong><p>Under Appearance → File and folder icons, choose RustyIcons. Select it again if the view hasn’t refreshed.</p></div></div>
+<div class="step"><b>3</b><div><strong>Connect Rusty Files once</strong><p>Under Appearance → File and folder icons, choose RustyIcons. If cached, select Windows and then RustyIcons. Use Folders to choose extra Explorer folders.</p></div></div>
 <div class="step"><b>4</b><div><strong>Go back anytime</strong><p>Restore undoes Explorer changes and removes the generated pack. Select Windows in Rusty Files to switch back. Your library stays saved.</p></div></div>
 <button class="muted" onclick="guide.close();about.showModal()">About &amp; sources</button></dialog>
 <dialog id="detail"></dialog><nav aria-label="Main" id="dock"></nav><div id="toast" role=status></div>

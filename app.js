@@ -1,6 +1,14 @@
-const keys = Object.keys(packs.WhiteSur.icons),
+const keys = [
+    ...Object.keys(packs.WhiteSur.icons),
+    "package-x-generic",
+    "x-office-document",
+    "x-office-spreadsheet",
+    "x-office-presentation",
+    "text-x-source",
+    "application-x-iso",
+  ],
   labels =
-    "Folder|Downloads|Documents|Pictures|Music|Videos|Home|Desktop|This PC|Hard drive|Bin · empty|Bin · full|Server|Network|Disc|Removable|PDF|Text|Image|Video|Audio|Program".split(
+    "Folder|Downloads|Documents|Pictures|Music|Videos|Home|Desktop|This PC|Hard drive|Bin · empty|Bin · full|Server|Network|Disc|Removable|PDF|Text|Image|Video|Audio|Program|Archives|Office docs|Spreadsheets|Slides|Code|Disk images".split(
       "|",
     ),
   titleInput = document.querySelector("#name");
@@ -116,6 +124,18 @@ upload.onchange = async () => {
       if (stem === path.split("/").pop().toLowerCase()) return;
       stem = stem.replace(/^(blue|purple|yellow|red|green)-/, "");
       const aliases = {
+        directory: "folder",
+        "inode-directory": "folder",
+        "folder-closed": "folder",
+        "application-zip": "package-x-generic",
+        "application-x-archive": "package-x-generic",
+        "text-x-python": "text-x-source",
+        "text-x-javascript": "text-x-source",
+        "application-json": "text-x-source",
+        "text-html": "text-x-source",
+        "application-msword": "x-office-document",
+        "application-vnd.ms-excel": "x-office-spreadsheet",
+        "application-vnd.ms-powerpoint": "x-office-presentation",
         "folder-download": "folder-downloads",
         "folder-video": "folder-videos",
         "folder-images": "folder-pictures",
@@ -174,7 +194,7 @@ upload.onchange = async () => {
       } catch {}
     render();
     notice.textContent = count
-      ? "Imported " + count + " of 22 slots. Other icons kept."
+      ? "Imported " + count + " of " + keys.length + " slots. Other icons kept."
       : "No matching icons. Try folder-downloads.svg or upload an individual icon.";
   } catch (e) {
     notice.textContent = e.message;
@@ -211,7 +231,84 @@ const svg = (k) =>
   '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
   paths[k] +
   '"/></svg>';
+let currentLook = { theme: "dark" },
+  glassRunning = false;
+function appearanceMode(mode) {
+  state.mode = mode;
+  persist();
+  setLook(currentLook, glassRunning);
+  stylesPanel.close();
+  if (mode === "pixel" && !page && !query.value && ranking === "Hot") {
+    featuredIndex = builtin.findIndex((p) => p.id === "pixel");
+    previewPack();
+  }
+}
+function openStyles() {
+  stylesPanel.showModal();
+}
+function folderStatus(dirs, connected) {
+  const list = document.getElementById("targetList");
+  list.replaceChildren();
+  for (const path of dirs) {
+    const li = document.createElement("li");
+    li.textContent = path;
+    list.append(li);
+  }
+  folderCount.textContent = dirs.length
+    ? "Folders · " + dirs.length
+    : "Folders";
+  clearDirs.hidden = !dirs.length;
+  hostInfo.textContent = connected
+    ? "RustyIcons is selected. If a previous pack still appears, switch to Windows and back to RustyIcons."
+    : "After Apply, open Settings → Appearance → File and folder icons in Rusty Files and choose RustyIcons.";
+}
+function openFolders() {
+  if (pending || controlsMode || restoring) return;
+  if (native) post("folders", "status");
+  else folderStatus([], false);
+  folderPanel.showModal();
+}
+function requestDirs(mode) {
+  if (native) post("folders", mode);
+  else hostInfo.textContent = "Open the Windows add-on to choose real folders.";
+}
+
 function setLook(v, running) {
+  currentLook = v;
+  glassRunning = running;
+  const mode = state.mode || "glass";
+  document.body.dataset.mode = mode;
+  for (const b of stylesPanel.querySelectorAll("[data-style]"))
+    b.setAttribute("aria-pressed", String(b.dataset.style === mode));
+  if (mode !== "glass") {
+    const light = mode === "pearl";
+    v = {
+      theme: light ? "light" : "dark",
+      text_percent: v.text_percent,
+      accent: light ? "#225ede" : mode === "pixel" ? "#67eccb" : "#9dc1ff",
+      colors: light
+        ? {
+            window: "#eff2f7",
+            card: "#ffffff",
+            text: "#1b2432",
+            text_secondary: "#536075",
+          }
+        : mode === "pixel"
+          ? {
+              window: "#111a2e",
+              card: "#1d2b45",
+              text: "#ebf8ff",
+              text_secondary: "#adc5de",
+            }
+          : {
+              window: "#101115",
+              card: "#1d1e25",
+              text: "#f9fafe",
+              text_secondary: "#b7bbc5",
+            },
+    };
+    running = false;
+  }
   const css = document.body.style,
     light = v.theme === "light",
     colors = v.colors || {};
@@ -242,7 +339,8 @@ function setLook(v, running) {
     " " +
     wash * 100 +
     "%,transparent)";
-  if(native && gallery.children.length) post("rendered",v.theme);
+  if (mode === "pixel") css.fontFamily = "Consolas,monospace";
+  if (native && gallery.children.length) post("rendered", currentLook.theme);
 }
 function post(op, data) {
   if (native) window.ipc.postMessage(JSON.stringify({ op, data }));
@@ -263,9 +361,12 @@ function persist() {
   post("save", state);
 }
 function feedback(msg, ok = true) {
+  restoring = false;
   toast.classList.remove("working");
   document.body.classList.remove("busy");
   if (ok && pending) {
+    reportText.textContent = msg;
+    state.report = msg;
     state.current = pending;
     document
       .querySelectorAll("[data-id]")
@@ -279,13 +380,17 @@ function feedback(msg, ok = true) {
   }
   if (ok && msg === "Restored Explorer icons. Select Windows in Rusty Files.") {
     state.current = null;
+    state.report = "";
+    reportText.textContent = "";
+    folderStatus([], false);
     persist();
     document
       .querySelectorAll(".applied")
       .forEach((e) => e.classList.remove("applied"));
   }
   pending = null;
-  toast.textContent = msg;
+  toast.textContent = msg.length > 320 ? msg.slice(0, 318) + "…" : msg;
+  if (!ok && folderPanel.open) hostInfo.textContent = msg;
   clearTimeout(timer);
   timer = setTimeout(() => (toast.textContent = ""), 7000);
 }
@@ -397,12 +502,18 @@ function makeAurora() {
     null,
     null,
     "M8 6l-6 6 6 6m8-12 6 6-6 6",
+    "M5 6h14v14H5ZM5 10h14M10 6v4m4 1v4h-4v-1",
+    "M4 5l4 14 4-10 4 10 4-14",
+    "M5 5l14 14M19 5L5 19",
+    "M6 20V4h7a5 5 0 010 10H6",
+    "M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
+    "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   ];
   const images = {};
   keys.forEach((key, i) => {
     const hue = [
       241, 196, 222, 324, 272, 12, 168, 210, 252, 226, 185, 348, 193, 265, 245,
-      170, 351, 221, 324, 12, 272, 160,
+      170, 351, 221, 324, 12, 272, 160, 33, 217, 149, 12, 260, 200,
     ][i];
     const d = glyphs[i] || glyphs[[3, 5, 4][i - 18]];
     let art =
@@ -428,9 +539,122 @@ function makeAurora() {
   return { id: "aurora", name: "Aurora", thumb: builtin[2].thumb, images };
 }
 builtin.unshift(makeAurora());
+// Original 16 × 16 artwork. Use integer scaling so exported icons stay crisp.
+function pixelPack() {
+  const ink = "#172746",
+    white = "#fffbeb";
+  const colors = [
+    "#ffc65e",
+    "#65c3ff",
+    "#9d98ff",
+    "#f88ca3",
+    "#bb91f7",
+    "#ff9566",
+    "#69d4b1",
+  ];
+  const symbols = [
+    "",
+    "0444150e04",
+    "1f001f001c",
+    "04010b151f",
+    "0705051d18",
+    "081c1e1c08",
+    "040e1f111b",
+    "1f11111f04",
+    "1f111f041f",
+    "0e111f151f",
+    "1f0e0a0a0e",
+    "1f0e0e0e0e",
+    "1f151f151f",
+    "04040e1111",
+    "0e1115110e",
+    "040e04151f",
+    "1e111e1010",
+    "1f001f0018",
+    "04010b151f",
+    "081c1e1c08",
+    "0705051d18",
+    "151f0e1f15",
+    "0c060c060c",
+    "111115151b",
+    "110a040a11",
+    "1e111e1010",
+    "000a110a00",
+    "0e1115110e",
+  ];
+  const images = {};
+  for (const [i, key] of keys.entries()) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d");
+    g.scale(16, 16);
+    const box = (x, y, w, h, color) => {
+      g.fillStyle = color;
+      g.fillRect(x, y, w, h);
+    };
+    const bevel = (x, y, w, h, color) => {
+      box(x + 1, y, w - 2, h, ink);
+      box(x, y + 1, w, h - 2, ink);
+      box(x + 1, y + 1, w - 2, h - 2, color);
+      box(x + 1, y + 1, w - 2, 1, "#ffffff91");
+      box(x + 1, y + h - 2, w - 2, 1, "#18265a42");
+    };
+    const color = colors[i % colors.length];
+    if (i < 6) {
+      bevel(0, 2, 8, 7, color);
+      bevel(0, 4, 16, 10, color);
+      box(2, 5, 12, 2, white);
+      bevel(0, 6, 16, 9, color);
+      box(2, 8, 1, 5, "#fff6");
+    } else if (i === 8 || i === 7) {
+      bevel(0, 1, 16, 11, "#9cacd5");
+      box(2, 3, 12, 6, ink);
+      box(3, 4, 10, 4, "#64e1df");
+      box(4, 4, 3, 1, white);
+      box(4, 5, 1, 1, white);
+      box(10, 6, 2, 1, ink);
+      box(6, 12, 4, 2, ink);
+      box(4, 14, 8, 1, ink);
+      box(7, 12, 2, 1, "#bbc9ed");
+    } else if (i === 10 || i === 11) {
+      bevel(3, 4, 10, 11, i === 11 ? "#fea18b" : "#8bd9cb");
+      box(2, 3, 12, 2, ink);
+      box(6, 1, 4, 2, ink);
+      box(3, 3, 10, 1, white);
+      for (let x = 5; x < 12; x += 2) box(x, 7, 1, 5, "#213b6177");
+    } else if (i >= 16) {
+      bevel(2, 0, 12, 16, white);
+      box(10, 1, 3, 3, color);
+      box(9, 1, 1, 4, ink);
+      box(10, 4, 3, 1, ink);
+      bevel(1, 5, 12, 10, color);
+    } else {
+      bevel(1, 1, 14, 14, color);
+      box(3, 3, 10, 1, "#ffffff70");
+    }
+    if (symbols[i] && ![7, 8, 10, 11].includes(i)) {
+      const bits = symbols[i].match(/../g);
+      bits.forEach((row, y) => {
+        for (let x = 0; x < 5; x++)
+          if (parseInt(row, 16) & (16 >> x))
+            box(
+              (i >= 16 ? 4 : 6) + x,
+              (i < 6 ? 8 : i >= 16 ? 7 : 6) + y,
+              1,
+              1,
+              ink,
+            );
+      });
+    }
+    images[key] = c.toDataURL();
+  }
+  return { id: "pixel", name: "Pixel", images, thumb: scene(0) };
+}
+builtin.push(pixelPack());
+
 function progress(msg) {
   clearTimeout(timer);
-  toast.textContent = msg;
+  toast.textContent = msg.length > 320 ? msg.slice(0, 318) + "…" : msg;
   toast.classList.add("working");
   document.body.classList.add("busy");
 }
@@ -441,7 +665,7 @@ function packError(reason) {
   feedback(reason, false);
 }
 function startDownload(p) {
-  if (pending) return;
+  if (pending || controlsMode || restoring) return;
   if (!native) {
     feedback("Use the Windows add-on to download and apply this pack.", false);
     return;
@@ -473,21 +697,12 @@ async function receivePack(data) {
       "folder-documents",
       "folder-music",
       "folder-videos",
+      "user-desktop",
     ]) {
       if (!images[k] && images.folder) images[k] = images.folder;
     }
     if (!images["user-trash-full"] && images["user-trash"])
       images["user-trash-full"] = images["user-trash"];
-    if (
-      !Object.keys(images).some(
-        (k) =>
-          k.startsWith("folder-") ||
-          ["computer", "user-trash", "user-trash-full"].includes(k),
-      )
-    )
-      throw Error(
-        "This pack has no matching Explorer icons. Your current theme is unchanged.",
-      );
     progress("Applying to Explorer and Rusty Files…");
     post("install", {
       id: data.id,
@@ -529,7 +744,7 @@ function acceptCatalog(data, manual) {
   sync.disabled = false;
   sync.textContent = "↻ Refresh";
   if (!data) {
-    if (!pending)
+    if (!pending && !restoring)
       feedback("Refresh failed. Showing the last saved catalog.", false);
     return;
   }
@@ -574,7 +789,8 @@ function acceptCatalog(data, manual) {
     number(catalog.length) + " packs  ·  " + number(counts.size) + " creators";
   if (manual) {
     show(page);
-    if (!pending) feedback("Updated " + number(catalog.length) + " packs.");
+    if (!pending && !restoring)
+      feedback("Updated " + number(catalog.length) + " packs.");
   }
 }
 function visit(p, host) {
@@ -784,6 +1000,15 @@ sync.hidden = !native;
 
 function loadState(s) {
   if (s) state = s;
+  // Preserve a custom selection from the 22-slot release.
+  if (!state.scopeVersion && state.disabled?.length)
+    state.disabled = [...new Set([...state.disabled, ...keys.slice(22)])];
+  state.scopeVersion = 2;
+  reportText.textContent = state.report || "";
+  if (state.mode === "pixel")
+    featuredIndex = builtin.findIndex((p) => p.id === "pixel");
+  if (!native) setLook({ theme: "dark" }, false);
+  if (native) post("folders", "status");
   updateScope();
   show(0);
 }
@@ -793,10 +1018,11 @@ function toggle(id) {
   persist();
   if (page === 1 || !id.startsWith("ocs:")) show(page);
 }
-let featuredIndex = 0;
+let featuredIndex = builtin.length - 1;
 function previewPack(step = 0) {
   const band = document.getElementById("spotlight");
-  band.hidden = page !== 0 || ranking !== "Hot" || !!query.value || !!creatorFilter;
+  band.hidden =
+    page !== 0 || ranking !== "Hot" || !!query.value || !!creatorFilter;
   if (band.hidden) return;
   featuredIndex = (featuredIndex + step + builtin.length) % builtin.length;
   const pack = builtin[featuredIndex];
@@ -804,16 +1030,30 @@ function previewPack(step = 0) {
   band.classList.toggle("applied", state.current === pack.id);
   band.querySelector("h2").textContent = pack.name;
   band.querySelector("small").textContent =
-    (featuredIndex ? "Included" : "Rusty Original") + " · " + Object.keys(pack.images).length + " icons";
+    (pack.origin ? "Included" : "Rusty Original") +
+    " · " +
+    Object.keys(pack.images).length +
+    " icons";
   const sample = band.querySelector("#sample");
-  sample.replaceChildren(...[2, 8, 1, 10, 4].map(i => {
-    const img = new Image();
-    img.alt = img.title = labels[i];
-    img.src = pack.images[keys[i]];
-    return img;
-  }));
+  sample.classList.toggle("pixelArt", pack.id === "pixel");
+  sample.replaceChildren(
+    ...[0, 8, 1, 16, 10, 22]
+      .filter((i) => pack.images[keys[i]])
+      .map((i) => {
+        const img = new Image();
+        img.alt = img.title = labels[i];
+        img.src = pack.images[keys[i]];
+        return img;
+      }),
+  );
   if (step && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-    sample.animate([{opacity:0, transform:"translateX(" + step * 24 + "px)"}, {opacity:1, transform:"none"}], {duration:310,easing:"ease-out"});
+    sample.animate(
+      [
+        { opacity: 0, transform: "translateX(" + step * 24 + "px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 310, easing: "ease-out" },
+    );
   band.querySelector("#tryApply").onclick = () => applyPack(pack);
   band.querySelector("#customize").onclick = () => edit(pack);
 }
@@ -864,6 +1104,7 @@ function show(n) {
       Object.keys(p.images).length +
       ' icons</small></div><button title="Install in Rusty Files and update supported Windows Explorer icons" class="action">Apply</button></div>';
     el.dataset.id = p.id;
+    el.classList.toggle("pixelArt", p.id === "pixel");
     el.classList.toggle("applied", state.current === p.id);
     el.querySelector(".scene").src = p.thumb;
     let trio = [
@@ -979,14 +1220,17 @@ async function savePack() {
   }
 }
 async function applyPack(p) {
-  if (pending) return;
+  if (pending || controlsMode || restoring) return;
   try {
     pending = p.id;
     progress("Applying " + p.name + "…");
-    let images = {};
-    for (const [k, v] of Object.entries(p.images))
-      images[k] = (await raster(v)).split(",")[1];
-    post("apply", selectedImages(images));
+    const chosen = Object.entries(selectedImages(p.images));
+    const images = {};
+    for (const [k, v] of chosen) {
+      const data = p.id === "pixel" ? v : await raster(v);
+      images[k] = data.split(",")[1];
+    }
+    post("apply", images);
   } catch (e) {
     feedback(e.message, false);
   }
@@ -1024,18 +1268,21 @@ function updateScope() {
   scopeButton.querySelector("span").textContent =
     count === keys.length ? "All icons" : count + " of " + keys.length;
 }
-let controlsMode = null;
+let controlsMode = null,
+  restoring = false;
 function fallbackControls(mode) {
   if (mode === "guide") guide.showModal();
   else chooseIcons();
 }
 function launchControls(mode) {
-  if (controlsMode || pending) return;
+  if (controlsMode || pending || restoring) return;
   if (!native) return fallbackControls(mode);
   controlsMode = mode;
-  const mask = keys.reduce((bits, k, i) =>
-    state.disabled?.includes(k) ? bits | (1 << i) : bits, 0);
-  post("controls", {mode, mask});
+  const mask = keys.reduce(
+    (bits, k, i) => (state.disabled?.includes(k) ? bits | (1 << i) : bits),
+    0,
+  );
+  post("controls", { mode, mask });
 }
 function finishPicker(disabled) {
   const mode = controlsMode;
@@ -1048,7 +1295,7 @@ function finishPicker(disabled) {
   feedback("Selection saved. Click Apply on a pack to use it.");
 }
 function chooseIcons() {
-  if (pending) return;
+  if (pending || controlsMode || restoring) return;
   choices.replaceChildren();
   keys.forEach((k, i) => {
     const label = document.createElement("label"),
@@ -1074,7 +1321,7 @@ function scopeCount() {
 function pick(mode) {
   for (const box of choices.querySelectorAll("input"))
     box.checked =
-      mode === "all" || (mode === "folders" && box.value.startsWith("folder"));
+      mode === "all" || (mode === "folders" && keys.indexOf(box.value) < 8);
   scopeCount();
 }
 saveChoice.onclick = () => {
@@ -1099,7 +1346,9 @@ function selectedImages(images) {
 }
 
 function restoreExplorer() {
-  if (pending) return;
+  if (pending || controlsMode || restoring) return;
+  restoring = true;
+  progress("Restoring icons…");
   post("undo");
 }
 document.getElementById("clearSearch").onclick = () => {
@@ -1140,14 +1389,13 @@ const dockArt = {
     <rect x="2" y="17" width="44" height="25" rx="5" fill="url(#mint)" stroke="#94f9e6"/>
     <path d="M24 22V35M18 29L24 35L30 29" fill="none" stroke="white" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`,
 };
-Object.keys(dockArt)
-  .forEach((k, i) => {
-    let b = document.createElement("button");
-    b.setAttribute("aria-label", k);
-    b.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${dockArt[k]}</svg><span>${k}</span>`;
-    b.onclick = () => show(i);
-    dock.append(b);
-  });
+Object.keys(dockArt).forEach((k, i) => {
+  let b = document.createElement("button");
+  b.setAttribute("aria-label", k);
+  b.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${dockArt[k]}</svg><span>${k}</span>`;
+  b.onclick = () => show(i);
+  dock.append(b);
+});
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]") || !e.ctrlKey) return;
   if (e.key.toLowerCase() === "k") {
@@ -1167,13 +1415,14 @@ if (native) {
   const buttons = document.getElementById("caption");
   const maximize = buttons.querySelector('[data-action="maximize"]');
   const square = maximize.innerHTML;
-  const send = action => window.ipc.postMessage(action === "close" ? "close" : "frame:" + action);
+  const send = (action) =>
+    window.ipc.postMessage(action === "close" ? "close" : "frame:" + action);
   buttons.hidden = false;
-  buttons.onclick = e => {
+  buttons.onclick = (e) => {
     const target = e.target.closest("button");
     if (target) send(target.dataset.action);
   };
-  window.frameState = maximized => {
+  window.frameState = (maximized) => {
     document.body.classList.toggle("maximized", maximized);
     maximize.title = maximized ? "Restore window" : "Maximize";
     maximize.setAttribute("aria-label", maximize.title);
@@ -1183,28 +1432,30 @@ if (native) {
   };
   // Begin a native drag only after movement so clicks still reach dblclick.
   let origin;
-  bar.onpointerdown = e => {
+  bar.onpointerdown = (e) => {
     if (e.button !== 0 || e.target.closest("button")) return;
     origin = [e.clientX, e.clientY];
     bar.setPointerCapture(e.pointerId);
   };
-  bar.onlostpointercapture = () => { origin = null; };
-  bar.onpointermove = e => {
+  bar.onlostpointercapture = () => {
+    origin = null;
+  };
+  bar.onpointermove = (e) => {
     if (!origin || !(e.buttons & 1)) return;
     if (Math.hypot(e.clientX - origin[0], e.clientY - origin[1]) < 4) return;
     origin = null;
     bar.releasePointerCapture(e.pointerId);
     send("move");
   };
-  bar.ondblclick = e => {
+  bar.ondblclick = (e) => {
     if (!e.target.closest("button")) send("maximize");
   };
-  for (const edge of ["n","s","w","e","nw","ne","sw","se"]) {
+  for (const edge of ["n", "s", "w", "e", "nw", "ne", "sw", "se"]) {
     const grip = document.createElement("div");
     grip.className = "grip";
     grip.dataset.edge = edge;
     grip.style.cursor = edge + "-resize";
-    grip.onpointerdown = e => {
+    grip.onpointerdown = (e) => {
       if (e.button === 0) send(edge);
     };
     document.body.append(grip);
