@@ -168,16 +168,32 @@ fn select(icons: &mut Icons, path: &str, mut reader: impl Read) -> Result<()> {
         "music" => "folder-music",
         "folder-desktop" | "desktop" => "user-desktop",
         "folder-home" | "home" => "user-home",
-        "drive-harddisk-usb" => "drive-removable-media",
+        "drive-harddisk-usb" | "drive-removable" | "drive-usb" => "drive-removable-media",
+        "drive-harddisk-system"
+        | "drive-harddisk-solidstate"
+        | "drive-harddisk-internal"
+        | "harddisk"
+        | "drive-harddisk-hdd" => "drive-harddisk",
+        "drive-cdrom" => "drive-optical",
+        "audio-flac" | "audio-x-flac" | "audio-mpeg" | "audio-x-mp3" | "audio-x-wav"
+        | "audio-ogg" | "audio-x-vorbis+ogg" | "audio" => "audio-x-generic",
+        "video-mp4" | "video-x-matroska" | "video-mpeg" | "video-webm" | "video-x-msvideo"
+        | "video" => "video-x-generic",
+        "image-jpeg" | "image-png" | "image-webp" => "image-x-generic",
         "computer-laptop" | "computer-desktop" | "this-pc" => "computer",
         "trash" | "trash-empty" | "user-trash-empty" => "user-trash",
         "trash-full" => "user-trash-full",
-        "folder-blue" | "inode-directory" | "directory" | "folder-closed" => "folder",
+        "folder-blue" | "inode-directory" | "directory" | "folder-closed" | "folder-default"
+        | "folder-open" | "folder-normal" => "folder",
         "folder-picture" | "user-pictures" => "folder-pictures",
         "user-documents" => "folder-documents",
         "user-music" => "folder-music",
         "user-videos" => "folder-videos",
         "application-zip"
+        | "application-x-rar"
+        | "application-x-rar-compressed"
+        | "application-vnd.rar"
+        | "application-x-compressed-tar"
         | "application-x-zip"
         | "application-x-7z-compressed"
         | "application-x-tar"
@@ -198,7 +214,7 @@ fn select(icons: &mut Icons, path: &str, mut reader: impl Read) -> Result<()> {
     if !ALLOWED.contains(&key) {
         return Ok(());
     }
-    let mut rank = if stem == key { 8 } else { 0 };
+    let mut rank = if stem == key { 40 } else { 0 };
     if lower.contains("scalable") {
         rank += 7
     }
@@ -243,7 +259,16 @@ fn select(icons: &mut Icons, path: &str, mut reader: impl Read) -> Result<()> {
     );
     Ok(())
 }
-fn unpack(bytes: &[u8]) -> Result<Value> {
+fn image_file(name: &str) -> usize {
+    usize::from(name.rsplit_once('.').is_some_and(|(_, ext)| {
+        matches!(
+            ext.to_ascii_lowercase().as_str(),
+            "png" | "ico" | "svg" | "webp"
+        )
+    }))
+}
+fn unpack(bytes: &[u8]) -> Result<(Value, usize)> {
+    let mut files = 0;
     let mut icons = Icons::new();
     if bytes.starts_with(b"7z\xbc\xaf\x27\x1c") {
         let mut archive = sevenz_rust2::ArchiveReader::new_with_memory_limit(
@@ -251,16 +276,19 @@ fn unpack(bytes: &[u8]) -> Result<Value> {
             sevenz_rust2::Password::empty(),
             131072,
         )?;
-        let files = &archive.archive().files;
+        let entries = &archive.archive().files;
         ensure!(
-            files.len() < 100000
-                && files
+            entries.len() < 100000
+                && entries
                     .iter()
                     .fold(0u64, |sum, f| sum.saturating_add(f.size()))
                     <= MAX_EXPANDED,
             "7z archive too large"
         );
         archive.for_each_entries(|entry, reader| {
+            if !entry.is_directory() {
+                files += image_file(entry.name());
+            }
             if !entry.is_directory() && entry.size() <= 1048576 {
                 select(&mut icons, entry.name(), &mut *reader).map_err(std::io::Error::other)?;
             }
@@ -273,6 +301,9 @@ fn unpack(bytes: &[u8]) -> Result<Value> {
         let mut total = 0;
         for i in 0..zip.len() {
             let Ok(f) = zip.by_index(i) else { continue };
+            if f.is_file() {
+                files += image_file(f.name());
+            }
             if f.is_file() && f.size() <= 1048576 {
                 total += f.size();
                 ensure!(total <= MAX_EXPANDED, "Archive too large");
@@ -292,23 +323,27 @@ fn unpack(bytes: &[u8]) -> Result<Value> {
         };
         let mut archive = tar::Archive::new(stream.take(MAX_EXPANDED));
         for (i, entry) in archive.entries()?.enumerate() {
-            if i >= 100000 && icons.len() >= 15 {
-                break;
-            }
             ensure!(i < 400000, "Too many files");
             let f = entry?;
-            if f.header().entry_type().is_file() && f.size() <= 1048576 {
+            if f.header().entry_type().is_file() {
                 let name = f.path()?.to_string_lossy().into_owned();
+                files += image_file(&name);
+                if f.size() > 1048576 {
+                    continue;
+                }
                 select(&mut icons, &name, f)?;
             }
         }
     }
     ensure!(!icons.is_empty(), "No matching desktop icons in this pack.");
-    Ok(Value::Object(
-        icons
-            .into_iter()
-            .map(|(k, (_, v))| (k, Value::String(v)))
-            .collect(),
+    Ok((
+        Value::Object(
+            icons
+                .into_iter()
+                .map(|(k, (_, v))| (k, Value::String(v)))
+                .collect(),
+        ),
+        files,
     ))
 }
 pub fn fetch(id: u64) -> Result<Value> {
@@ -352,7 +387,9 @@ pub fn fetch(id: u64) -> Result<Value> {
         }
         attempts += 1;
         match get(link.into(), MAX).and_then(|data| unpack(&data)) {
-            Ok(images) => return Ok(json!({"id":id.to_string(),"images":images})),
+            Ok((images, files)) => {
+                return Ok(json!({"id":id.to_string(),"images":images,"files":files}));
+            }
             Err(e) => last = e.to_string(),
         }
         if attempts >= 3 {
@@ -389,6 +426,36 @@ mod tests {
             assert!(icons.contains_key(key));
         }
         assert_eq!(icons.len(), 4);
+    }
+    #[test]
+    fn count_files_separately_from_targets() {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::<u8>::new()));
+        for name in [
+            "audio-flac.svg",
+            "audio-mpeg.svg",
+            "video-mp4.svg",
+            "application-vnd.rar.svg",
+            "folder-open.svg",
+            "drive-harddisk-system.svg",
+            "readme.txt",
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(b"<svg/>").unwrap();
+        }
+        let (images, files) = unpack(&zip.finish().unwrap().into_inner()).unwrap();
+        assert_eq!(files, 6);
+        assert_eq!(images.as_object().unwrap().len(), 5);
+        for name in [
+            "audio-x-generic",
+            "video-x-generic",
+            "package-x-generic",
+            "folder",
+            "drive-harddisk",
+        ] {
+            assert!(images[name].is_string());
+        }
     }
     #[test]
     fn skip_scripts() {

@@ -367,6 +367,41 @@ body[data-mode=pixel] .name{letter-spacing:-.5px}
 @media(max-width:555px){#gallery:has(article){grid-template-columns:1fr}header{flex-wrap:wrap;gap:8px}#searchbox{flex:1 0 100%}#tools{margin:0;width:100%;justify-content:space-around}#tools button:not(#scopeButton) span{display:inline}#tools button:not(#scopeButton){width:auto}#sample{display:none}#spotlight{justify-content:space-between}#sorting{flex-wrap:nowrap;overflow:auto}#sorting button{white-space:nowrap}#themeButton span{display:none}#titlebar{padding:0 6px}#caption button{width:34px}#spotlight button{padding:7px}#spotlight small{font-size:10px}#gallery .numbers span:nth-child(2){display:flex}}
 @media(max-width:465px){#tools button:not(#scopeButton) span{display:none}#tools button:not(#scopeButton){width:38px}#spotlight #customize{display:none}#spotlight small{display:none}#spotlight h2{font-size:14px}}
 body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
+#gallery .seePack{position:absolute;left:13px;bottom:auto;top:13px;background:#101623dc;color:white;border:1px solid #ffffff26;font-size:11px;padding:5px 10px;border-radius:12px;z-index:1}
+#gallery .seePack:hover{background:#243554}
+#detail{inset:0 0 0 auto;margin:0;padding:0;width:min(408px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;border-radius:18px 0 0 18px;background:color-mix(in srgb,var(--panel) 96%,transparent);backdrop-filter:blur(24px);box-shadow:-12px 0 36px #0002;animation:none}
+#detail[open]{display:flex;flex-direction:column}
+#detail::backdrop{backdrop-filter:none;background:#05081260}
+#detail .inspectorHead,#detail .inspectorFoot{padding:12px 20px;border-bottom:1px solid var(--edge);font-size:13px}
+#detail .inspectorHead button{padding:0;width:30px;height:30px;font-size:22px}
+.inspectScroll{padding:18px 20px;overflow:auto;flex:1;scrollbar-width:thin;min-height:0}
+#detail h2{font-size:21px;max-width:none;line-height:1.25;margin:0}
+#detail .by{font-size:13px;padding:5px 0;color:var(--dim)}
+#detail .wide{margin:10px 0 14px}
+#detail .wide img{display:block;max-height:155px;object-fit:contain;background:#090c1212}
+#detail .coverage{font-size:16px;margin:18px 0 3px}
+.scopeNote,.gaps,#detail .moreInfo p{font-size:12px;line-height:1.55;color:var(--dim)}
+.iconGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px 3px;margin:18px 0}
+.iconGrid div{display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--dim);font-size:11px;text-align:center}
+.iconGrid img{width:38px;height:38px;object-fit:contain}
+.iconGrid .excluded{opacity:.42}
+.moreInfo{border-top:1px solid var(--edge);padding-top:12px;font-size:12px}
+.moreInfo summary{cursor:pointer;color:var(--dim);width:max-content}
+#detail .stores{display:flex;flex-wrap:wrap;gap:12px}
+#detail .stores button{padding:0;color:var(--blue);font-size:12px}
+#detail .inspectorFoot{display:flex;justify-content:space-between;gap:12px;border:0;border-top:1px solid var(--edge);padding-block:15px}
+#detail .confirm{background:#246ce4;color:#fff;min-width:43%;font-weight:600}
+#detail .confirm:disabled{opacity:.48;cursor:default}
+#detail .wide.missing{display:none}
+#tryPreview{color:var(--text);background:var(--edge)}
+@media(max-width:790px){#sample img:nth-child(n+3){display:none}#spotlight #customize{display:none}}
+@media(max-width:455px){#spotlight #tryPreview{padding-inline:4px}#spotlight{padding:8px;gap:2px}}
+#driveList{display:flex;flex-wrap:wrap;gap:8px}
+#driveList label{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;background:var(--edge);border-radius:9px;cursor:pointer}
+#driveList input{margin:0;width:15px;height:15px;accent-color:#337ef8}
+.completePack{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:12px;cursor:pointer}
+.completePack input{margin:0;width:15px;height:15px;accent-color:#357ef1}
+.iconGrid .supplement{color:var(--blue)}
 </style>
 <div id="titlebar">
   <button id="brand" title="About Rusty Icons" aria-label="About Rusty Icons" onclick="about.showModal()"><!--LOGO--></button>
@@ -414,7 +449,7 @@ body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
 
 <section id="spotlight" aria-label="Featured packs" hidden>
   <div><h2 aria-live="polite"></h2><small></small></div>
-  <div id="sample"></div><button id="tryApply">Apply</button><button id="customize">Customize</button>
+  <div id="sample"></div><button id="tryPreview">Preview</button><button id="tryApply">Apply</button><button id="customize">Customize</button>
   <div class="turn">
     <button aria-label="Previous pack" onclick="previewPack(-1)"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 6L9 12L15 18"/></svg></button>
     <button aria-label="Next pack" onclick="previewPack(1)"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6L15 12L9 18"/></svg></button>
@@ -435,12 +470,15 @@ body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
   <div class="row"><h2>Where icons appear</h2><button onclick="folderPanel.close()">Done</button></div>
   <h3>Rusty Files</h3>
   <p id="hostInfo"></p>
-  <p>File icons appear in lists. Thumbnails and custom app icons may take priority.</p>
+  <p>Folder previews still visible? Check that Folder is enabled and the pack includes it. Custom folder icons and content previews may take priority.</p>
   <h3>Windows Explorer</h3>
   <p>Personal folders, This PC, Network and the Recycle Bin use matching icons. For other folders, select them below, enable Folder in All icons and apply a pack. Subfolders stay unchanged.</p>
   <ul id="targetList"></ul>
   <div class="row"><button class="action" onclick="requestDirs('pick')">Choose folders…</button><button id="clearDirs" hidden onclick="requestDirs('clear')">Clear selection</button></div>
-  <p>Apply replaces your last selection. Restore undoes folder changes.</p>
+  <h3>Fixed drives</h3>
+  <div id="driveList">Looking for drives…</div>
+  <p>Choose letters for Explorer and enable Hard drive under All icons. Apply replaces your previous choices. Restore undoes them.</p>
+  <button class="muted" id="refreshIcons" onclick="refreshIcons()">Refresh Windows icons</button>
   <p id="reportText"></p>
 </dialog>
 <dialog id="scope"><div class="row"><h2>Choose icons</h2><button onclick="scope.close()">Cancel</button></div>
@@ -453,7 +491,7 @@ body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
 <div class="step"><b>3</b><div><strong>Connect Rusty Files once</strong><p>Under Appearance → File and folder icons, choose RustyIcons. If cached, select Windows and then RustyIcons. Use Folders to choose extra Explorer folders.</p></div></div>
 <div class="step"><b>4</b><div><strong>Go back anytime</strong><p>Restore undoes Explorer changes and removes the generated pack. Select Windows in Rusty Files to switch back. Your library stays saved.</p></div></div>
 <button class="muted" onclick="guide.close();about.showModal()">About &amp; sources</button></dialog>
-<dialog id="detail"></dialog><nav aria-label="Main" id="dock">
+<dialog id="detail" aria-labelledby="inspectTitle"></dialog><nav aria-label="Main" id="dock">
   <button data-page="0" aria-keyshortcuts="Control+1" onclick="show(0)">Explore</button>
   <button data-page="1" aria-keyshortcuts="Control+2" onclick="show(1)">Favorites</button>
   <button data-page="3" aria-keyshortcuts="Control+4" onclick="show(3)">Downloaded</button>

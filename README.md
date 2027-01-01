@@ -1,10 +1,16 @@
-# Rusty Icons 0.7.1 • Windows x64 experimental build
+# Rusty Icons 0.8.0 • Windows x64 experimental build
 
 Requires Windows 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Files build with local add-on support. Unsigned development build, cross-compiled on Linux. Test in a disposable Windows account before using it on your usual profile. No administrator access required.
 
 **Click Apply on a pack.** Rusty Icons fetches compatible icons, prepares them for Windows, installs the Rusty Files theme, and changes supported Explorer icons. No browser or manual archive handling is needed for supported packs. The first Rusty Files selection is described below.
 
 ![Explore in Rusty Icons](Explore.png)
+
+## Preview a pack
+
+Click **Preview** to see the supported slots out of 28, enabled matches and distinct artwork. For new downloads, the image file count includes different sizes of the same icon. Open **More info** for the store links and pack details. Preview can download the archive but leaves your icons alone. Apply reuses the prepared artwork.
+
+If a pack lacks a folder, archive or media icon, select **Fill missing icons with Aurora** for this application. Disabled slots stay off and the saved pack keeps its original artwork.
 
 ## Choose what changes
 
@@ -15,12 +21,13 @@ Use **Appearance** to switch between Glass, Pearl, Ink and Pixel. Glass follows 
 3. In Rusty Files, choose **Settings → Appearance → File and folder icons → RustyIcons**. If an older pack is cached, switch to **Windows**, then back to **RustyIcons**. The host controls the selection and caches.
 4. Use **Restore** before moving or renaming a customized folder. If a folder disappears, the backup stays on disk. Return it to the original path and retry Restore. Independently edited desktop.ini files are protected from overwrites.
 
+Under **Folders → Fixed drives**, select drive letters to use the Hard drive icon in Explorer. No drive is selected by default. This uses per-user Explorer settings and leaves drive contents alone. Windows may ignore the override in some views. Apply sends an icon refresh automatically. Use **Folders → Refresh Windows icons** to request it again. Changing Desktop changes the folder icon, leaving shortcuts and their targets alone.
 
 Use **All icons** to pick individual items or choose **Folders only**. Save your selection, then click **Apply** on a pack. Your choice applies to future packs. Unchecked slots revert to their previous Explorer settings and lose their RustyIcons overrides on the next successful apply. Downloads keep the full converted set. The red **Restore** button restores Explorer settings and removes the generated RustyIcons folder. Select Windows in Rusty Files to switch its setting back. Guide opens the short walkthrough.
 
 ## Install with the local catalog
 
-1. Extract the outer download. Keep the inner rustyicons-0.7.1-x64.zip intact. Exit Rusty Files completely.
+1. Extract the outer download. Keep the inner rustyicons-0.8.0-x64.zip intact. Exit Rusty Files completely.
 2. Open PowerShell in the extracted folder. Run the following with the location of your Rusty Files executable.
 
        .\Open-Addons.ps1 -RustyFiles "C:\path\to\rustyfiles.exe"
@@ -40,7 +47,7 @@ Select a creator to see their packs. Select a cover for details. Apply works dir
 
 The Windows app requests fresh links from the OCS API and tries up to three free archives. Supported formats include ZIP, TAR, TAR.GZ, TAR.XZ, TAR.BZ2 and unencrypted 7z. Only matching icon images are used. The add-on does not execute installers or extract arbitrary paths. Downloads are limited to 96 MiB per file. Files without standard icon names, links, unsupported hosts, encrypted archives, unavailable files and rate limits can prevent a match. The app can reuse a generic folder for missing special folders and an empty trash icon for both states. File-only packs are supported in Rusty Files. Check the license before sharing any imported pack.
 
-Choose Local packs to edit a bundled theme, or **+** to build a pack from scratch. Use Set thumbnail for a picture. Import accepts ZIP, TAR, TAR.GZ, TGZ or image selections with standard names like folder-downloads.svg. Extract XZ, BZ2 or 7Z first. TAR import reads regular images only and skips links. Use Replace icon for an arbitrary file. Click Save to Downloaded. Favorites use the heart. The info button links to GNOME Look in your browser.
+Choose Local packs to edit a bundled theme, or **+** to build a pack from scratch. Use Set thumbnail for a picture. Import accepts ZIP, TAR, TAR.GZ, TGZ or image selections with standard names like folder-downloads.svg. Extract XZ, BZ2 or 7Z first. TAR import reads regular images only and skips links. Use Replace icon for an arbitrary file. Click Save to Downloaded. Favorites use the heart. The store links under More info open in your browser.
 
 Rusty Files reads folders and file types from the generated RustyIcons theme. Matching icons can appear in file lists for PDFs, text, media, Office documents, archives, code and disk images. Thumbnails, custom application icons and host overrides can take priority.
 
@@ -50,7 +57,7 @@ Explorer targets include Desktop, Downloads, Documents, Music, Pictures and Vide
 
 Use Restore or run .\rustyicons.exe --restore to undo Explorer changes and remove the generated theme. Choose Windows in Rusty Files to restore its own icons. Close the add-on before removing it through the store. The --uninstall hook restores Explorer and removes the generated theme. Separately changed desktop.ini files are left alone on conflict. Keep the backup files until restoration succeeds. If a write reports a failure, use Restore before trying again.
 
-Settings, backups, generated ICOs, WebView2 data, favorites and user imports remain in %LOCALAPPDATA%\RustyIcons. Do not delete this folder while a theme is applied. Only use one instance at a time. Explorer changes affect the current account even from a test configuration. Uploaded images remain local. Browsing loads previews via HTTPS from images.pling.com. Apply sends the public item ID to the store API and fetches the selected file from store servers or approved HTTPS mirrors including GitHub, GitLab, OpenCode and DigitalOcean Spaces. It does not upload local artwork. Network services receive standard connection metadata. Refresh in the Windows app uses Windows System32 curl.exe to request paginated public metadata from api.gnome-look.org and api.kde-look.org. A successful refresh replaces catalog.json in the local data folder. Search and filtering are local. Store links open the chosen host in your browser. The standalone HTML preview uses only the bundled catalog and cannot apply changes to Windows. WebView2 has its own runtime policies.
+Settings, backups, generated ICOs, WebView2 data, favorites and user imports remain in %LOCALAPPDATA%\RustyIcons. Do not delete this folder while a theme is applied. Only use one instance at a time. Explorer changes affect the current account even from a test configuration. Uploaded images remain local. Browsing loads previews via HTTPS from images.pling.com. Preview and Apply can send the public item ID to the store API and fetch the selected file from store servers or approved HTTPS mirrors including GitHub, GitLab, OpenCode and DigitalOcean Spaces. It does not upload local artwork. Network services receive standard connection metadata. Refresh in the Windows app uses Windows System32 curl.exe to request paginated public metadata from api.gnome-look.org and api.kde-look.org. A successful refresh replaces catalog.json in the local data folder. Search and filtering are local. Store links open the chosen host in your browser. The standalone HTML preview uses only the bundled catalog and cannot apply changes to Windows. WebView2 has its own runtime policies.
 
 ## Development
 

@@ -154,8 +154,16 @@ fn change_icons(
     picked: &[PathBuf],
     msg: &Value,
 ) -> Result<String> {
+    let mut drives = serde_json::from_value::<Vec<char>>(msg["drives"].clone()).unwrap_or_default();
+    ensure!(
+        drives.len() <= 26 && drives.iter().all(char::is_ascii_uppercase),
+        "Invalid drive selection"
+    );
+    drives.sort_unstable();
+    drives.dedup();
     match msg["op"].as_str() {
-        Some("apply") => shell::apply(root, theme, &msg["data"], picked),
+        Some("refresh-icons") => shell::refresh_icons(root, theme),
+        Some("apply") => shell::apply(root, theme, &msg["data"], picked, &drives),
         Some("undo") => {
             shell::undo(root)?;
             if theme.join(".rustyicons").is_file() {
@@ -171,14 +179,22 @@ fn change_icons(
 
             let png = &msg["data"]["images"];
             let enabled = msg["data"]["enabled"].as_array().context("Select icons")?;
+            // One-off fallback art must not become part of the saved community pack.
             let mut subset = png.clone();
+            if let Some(extras) = msg["data"]["extras"].as_object() {
+                let dest = subset.as_object_mut().context("Expected icons")?;
+                for (name, value) in extras {
+                    dest.entry(name.clone()).or_insert_with(|| value.clone());
+                }
+            }
             subset
                 .as_object_mut()
                 .context("Expected icons")?
                 .retain(|key, _| enabled.iter().any(|n| n.as_str() == Some(key.as_str())));
-            let note = shell::apply(root, theme, &subset, picked)?;
+            let note = shell::apply(root, theme, &subset, picked, &drives)?;
             let temp = packs.join(format!("{id}.tmp"));
-            fs::write(&temp, serde_json::to_vec(png)?)?;
+            let saved = json!({"png":png,"files":msg["data"]["files"].as_u64(),"revision":msg["data"]["revision"].as_str()});
+            fs::write(&temp, serde_json::to_vec(&saved)?)?;
             fs::rename(temp, packs.join(format!("{id}.json")))?;
 
             Ok(note)
@@ -433,6 +449,11 @@ fn run() -> Result<()> {
                     }
                 }
             }
+            Event::UserEvent(s) if s.starts_with("drives:")=>{
+                if let Ok(letters)=serde_json::from_str::<Vec<char>>(&s[7..]) {
+                    let _=web.evaluate_script(&format!("driveStatus({})",json!(letters)));
+                }
+            }
             Event::UserEvent(s) if s == "pack-ready" => {
                 transferring = false;
                 if let Ok(outcome) = rx.try_recv() {
@@ -471,6 +492,11 @@ fn run() -> Result<()> {
                     ensure!(s.len() < 48_000_000, "Library limit reached");
                     let msg: Value = serde_json::from_str(&s)?;
                     match msg["op"].as_str() {
+                        Some("drives") => {
+                            let events=updates.clone();
+                            std::thread::spawn(move || {let _=events.send_event(format!("drives:{}",json!(shell::fixed_drives())));});
+                            Ok(String::new())
+                        }
                         Some("folders") => {
                             if msg["data"] == "clear" {
                                 picked.clear();
@@ -520,12 +546,17 @@ fn run() -> Result<()> {
                                 let events = updates.clone();
                                 let tx = tx.clone();
                                 let path = packs.join(format!("{id}.json"));
+                                let revision=msg["revision"].clone();
                                 std::thread::spawn(move || {
                                     let result = std::panic::catch_unwind(|| {
                                         if let Some(data) = fs::read(path).ok().and_then(|bytes| {
                                             serde_json::from_slice::<Value>(&bytes).ok()
                                         }) {
-                                            return Ok(json!({"id":id.to_string(),"png":data}));
+                                            if data["png"].is_object() {
+                                                if data["revision"]==revision {return Ok(json!({"id":id.to_string(),"png":data["png"],"files":data["files"]}));}
+                                            }else if data.as_object().is_some_and(|o| !o.is_empty() && o.values().all(Value::is_string)) {
+                                                return Ok(json!({"id":id.to_string(),"png":data}));
+                                            }
                                         }
                                         download::fetch(id)
                                     })
@@ -538,7 +569,7 @@ fn run() -> Result<()> {
                             }
                             Ok(String::new())
                         }
-                        Some("install" | "apply" | "undo") => {
+                        Some("install" | "apply" | "undo" | "refresh-icons") => {
                             if editing.is_some() {
                                 return Ok(String::new());
                             }

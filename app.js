@@ -128,6 +128,20 @@ upload.onchange = async () => {
         "inode-directory": "folder",
         "folder-closed": "folder",
         "application-zip": "package-x-generic",
+        "application-x-rar": "package-x-generic",
+        "application-vnd.rar": "package-x-generic",
+        "application-x-rar-compressed": "package-x-generic",
+        "application-x-7z-compressed": "package-x-generic",
+        "audio-flac": "audio-x-generic",
+        "audio-x-flac": "audio-x-generic",
+        "audio-mpeg": "audio-x-generic",
+        "audio-x-wav": "audio-x-generic",
+        "video-mp4": "video-x-generic",
+        "video-x-matroska": "video-x-generic",
+        "video-webm": "video-x-generic",
+        "folder-open": "folder",
+        "folder-default": "folder",
+        "drive-harddisk-system": "drive-harddisk",
         "application-x-archive": "package-x-generic",
         "text-x-python": "text-x-source",
         "text-x-javascript": "text-x-source",
@@ -261,10 +275,49 @@ function folderStatus(dirs, connected) {
     ? "RustyIcons is selected. If a previous pack still appears, switch to Windows and back to RustyIcons."
     : "After Apply, open Settings → Appearance → File and folder icons in Rusty Files and choose RustyIcons.";
 }
+function driveStatus(letters) {
+  const host = document.getElementById("driveList");
+  host.replaceChildren();
+  for (const letter of [...new Set([...letters, ...(state.drives || [])])]) {
+    const label = document.createElement("label"),
+      box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = state.drives?.includes(letter) || false;
+    box.onchange = () => {
+      const selected = new Set(state.drives || []);
+      if (box.checked) selected.add(letter);
+      else selected.delete(letter);
+      state.drives = [...selected];
+      persist();
+    };
+    label.append(
+      box,
+      letter + ":" + (letters.includes(letter) ? "" : " offline"),
+    );
+    host.append(label);
+  }
+  if (!host.childElementCount) host.textContent = "No fixed disks found.";
+}
+function refreshIcons() {
+  if (pending || restoring || controlsMode) return;
+  if (!native) {
+    hostInfo.textContent = "Refresh is available in the Windows app.";
+    return;
+  }
+  folderPanel.close();
+  restoring = true;
+  progress("Refreshing Windows icons…");
+  post("refresh-icons");
+}
 function openFolders() {
   if (pending || controlsMode || restoring) return;
-  if (native) post("folders", "status");
-  else folderStatus([], false);
+  if (native) {
+    post("drives");
+    post("folders", "status");
+  } else {
+    folderStatus([], false);
+    driveStatus(["C", "D"]);
+  }
   folderPanel.showModal();
 }
 function requestDirs(mode) {
@@ -342,8 +395,14 @@ function setLook(v, running) {
   if (native && gallery.children.length) post("rendered", currentLook.theme);
 }
 function post(op, data) {
-  if (native) window.ipc.postMessage(JSON.stringify({ op, data }));
-  else if (op === "browse")
+  if (native) {
+    const drives = ["apply", "install"].includes(op)
+      ? state.drives || []
+      : undefined;
+    const revision =
+      op === "download" ? catalog.find((p) => p.key === data)?.date : undefined;
+    window.ipc.postMessage(JSON.stringify({ op, data, drives, revision }));
+  } else if (op === "browse")
     window.open(
       "https://www.gnome-look.org/browse?cat=132&ord=latest",
       "_blank",
@@ -353,7 +412,9 @@ function post(op, data) {
     try {
       localStorage.rustyIcons = JSON.stringify(data);
     } catch {}
-  } else if (op === "apply" || op === "undo")
+  } else if (op === "undo")
+    feedback("Restored Explorer icons. Select Windows in Rusty Files.");
+  else if (op === "apply")
     feedback("Open the Windows add-on to change Explorer.", false);
 }
 function persist() {
@@ -372,12 +433,12 @@ function feedback(msg, ok = true) {
       .forEach((el) =>
         el.classList.toggle("applied", el.dataset.id === pending),
       );
-  }
-  if (ok && pending) {
     if (!state.saved.includes(pending)) state.saved.push(pending);
     persist();
   }
   if (ok && msg === "Restored Explorer icons. Select Windows in Rusty Files.") {
+    if (!native) msg = "Demo selection cleared. Windows is unchanged.";
+    state.drives = [];
     state.current = null;
     state.report = "";
     reportText.textContent = "";
@@ -657,60 +718,132 @@ function progress(msg) {
   toast.classList.add("working");
   document.body.classList.add("busy");
 }
+// A preview shares the download and decoding with Apply. Only an explicit
+// Apply can post an install message. Keep one request in flight at a time.
+const prepared = new Map();
+let reading = "",
+  queued = "";
+function readPack(id) {
+  if (reading) {
+    queued = reading === id ? "" : id;
+    return;
+  }
+  reading = id;
+  const key = id.slice(4);
+  if (native) post("download", key);
+  else if (window.samples?.[key]) receivePack(window.samples[key]);
+  else
+    packError(
+      "This browser demo includes selected packs. Open the Windows app for this download.",
+    );
+}
+function nextRead() {
+  reading = "";
+  const id = queued;
+  queued = "";
+  if (id && (pending === id || viewing(id))) readPack(id);
+}
+function viewing(id) {
+  return detail.open && detail.dataset.id === id;
+}
 function packError(reason) {
   if (reason.includes("429"))
-    reason =
-      "The store is rate-limiting downloads. Try again later or choose a saved pack.";
-  feedback(reason, false);
+    reason = "Download limit reached. Try a saved pack or try again later.";
+  if (reading && viewing(reading)) {
+    detail.querySelector(".coverage").textContent = reason;
+    detail.querySelector(".tryAgain").hidden = !native;
+    detail.querySelector(".confirm").disabled = true;
+  }
+  if (pending && (!reading || pending === reading)) feedback(reason, false);
+  nextRead();
 }
 function startDownload(p) {
   if (pending || controlsMode || restoring) return;
-  if (!native) {
-    feedback("Use the Windows add-on to download and apply this pack.", false);
-    return;
-  }
   pending = p.id;
+  const cached = prepared.get(p.id);
+  if (cached) return installReady(p.id, cached);
   progress(
     (state.saved.includes(p.id) ? "Loading " : "Downloading ") + p.name + "…",
   );
-  post("download", p.key);
+  readPack(p.id);
+}
+async function installReady(id, pack, fill = false) {
+  try {
+    const extras = {};
+    if (fill) {
+      progress("Preparing missing icons…");
+      for (const k of keys)
+        if (!pack.images[k] && !state.disabled?.includes(k))
+          extras[k] = (await raster(builtin[0].images[k])).split(",")[1];
+    }
+    const combined = { ...pack.images, ...extras };
+    const enabled = Object.keys(selectedImages(combined));
+    if (!native) return simulate(combined);
+    progress("Applying icons…");
+    post("install", {
+      id: id.slice(4),
+      images: pack.images,
+      extras,
+      enabled,
+      files: pack.files,
+      revision: pack.revision,
+    });
+  } catch (e) {
+    feedback(e.message, false);
+  }
+}
+function simulate(images) {
+  const selected = selectedImages(images);
+  feedback(
+    "Preview only · " +
+      Object.keys(selected).length +
+      " icons selected. Windows is unchanged.",
+  );
 }
 async function receivePack(data) {
-  if (pending !== "ocs:" + data.id) return;
+  const id = "ocs:" + data.id;
+  if (reading && reading !== id) return;
   try {
-    const images = data.png || {};
+    const images = { ...data.png };
     if (!data.png) {
-      progress("Preparing icons…");
-      for (const [k, url] of Object.entries(data.images)) {
-        if (!keys.includes(k)) continue;
-        try {
-          images[k] = (await raster(url)).split(",")[1];
-        } catch {}
-      }
+      if (pending === id) progress("Preparing icons…");
+      const entries = Object.entries(data.images).filter(([k]) =>
+        keys.includes(k),
+      );
+      for (let i = 0; i < entries.length; i += 4)
+        await Promise.all(
+          entries.slice(i, i + 4).map(async ([k, url]) => {
+            try {
+              images[k] = (await raster(url)).split(",")[1];
+            } catch {}
+          }),
+        );
     }
     if (!Object.keys(images).length)
-      throw Error("No usable icons were found. Your theme is unchanged.");
-    for (const k of [
-      "folder-downloads",
-      "folder-pictures",
-      "folder-documents",
-      "folder-music",
-      "folder-videos",
-      "user-desktop",
-    ]) {
-      if (!images[k] && images.folder) images[k] = images.folder;
-    }
-    if (!images["user-trash-full"] && images["user-trash"])
-      images["user-trash-full"] = images["user-trash"];
-    progress("Applying to Explorer and Rusty Files…");
-    post("install", {
-      id: data.id,
-      images,
-      enabled: Object.keys(selectedImages(images)),
-    });
-  } catch (err) {
-    packError(err.message);
+      throw Error("No compatible icons were found. Your theme is unchanged.");
+    const pack = {
+      images: withFallbacks(images),
+      files: data.files,
+      revision: catalog.find((p) => p.id === id)?.date,
+    };
+    prepared.set(id, pack);
+    if (prepared.size > 3) prepared.delete(prepared.keys().next().value);
+    if (viewing(id)) paintIcons(pack.images, pack.files, true);
+    if (pending === id) installReady(id, pack);
+    nextRead();
+  } catch (e) {
+    packError(e.message);
   }
+}
+function withFallbacks(original) {
+  const images = { ...original };
+  if (images.folder)
+    for (const k of [...keys.slice(1, 6), "user-desktop", "user-home"])
+      images[k] ||= images.folder;
+  if (images["user-trash"]) images["user-trash-full"] ||= images["user-trash"];
+  if (images["drive-harddisk"])
+    images["drive-removable-media"] ||= images["drive-harddisk"];
+  return images;
 }
 function directButton(p) {
   const b = document.createElement("button");
@@ -767,6 +900,7 @@ function acceptCatalog(data, manual) {
       return {
         key,
         id: "ocs:" + key,
+        search: (name + " " + author + " " + tags).toLowerCase(),
         name,
         author,
         downloads,
@@ -787,6 +921,7 @@ function acceptCatalog(data, manual) {
   totals.textContent =
     number(catalog.length) + " packs  ·  " + number(counts.size) + " creators";
   if (manual) {
+    if (!detail.open) prepared.clear();
     show(page);
     if (!pending && !restoring)
       feedback("Updated " + number(catalog.length) + " packs.");
@@ -809,18 +944,42 @@ function visit(p, host) {
       "noopener",
     );
 }
-function art(img, p) {
+const thumbQueue = new IntersectionObserver(
+  (items) => {
+    for (const item of items)
+      if (item.isIntersecting) {
+        const img = item.target;
+        thumbQueue.unobserve(img);
+        if (img.isConnected) img.src = img.dataset.thumb;
+      }
+  },
+  { root: document.querySelector("main"), rootMargin: "160px" },
+);
+function art(img, p, large = false) {
   img.referrerPolicy = "no-referrer";
-  img.loading = "lazy";
+  const priority = large || gallery.childElementCount < 4;
+  img.loading = priority ? "eager" : "lazy";
+  img.fetchPriority = priority ? "high" : "low";
+  const full = p.thumb || "";
+  const small = full.replace("/cache/770x540-4/", "/cache/360x240-4/");
   img.decoding = "async";
   img.alt = p.name;
   img.onerror = () => {
+    if (!large && img.src === small && small !== full && img.isConnected) {
+      img.src = full;
+      return;
+    }
     img.onerror = null;
     img.removeAttribute("src");
     img.hidden = true;
     img.parentElement.classList.add("missing");
   };
-  if (/^https:\/\/images\.pling\.com\//.test(p.thumb)) img.src = p.thumb;
+  if (!/^https:\/\/images\.pling\.com\//.test(p.thumb)) return img.onerror();
+  if (priority) img.src = large ? full : small;
+  else {
+    img.dataset.thumb = small;
+    thumbQueue.observe(img);
+  }
 }
 function authorView(p) {
   creatorFilter = p.author;
@@ -830,53 +989,165 @@ function authorView(p) {
   show(0);
   document.querySelector("main").scrollTop = 0;
 }
+function paintIcons(original, files, raw = false) {
+  const fill = detail.querySelector(".completePack input");
+  fill.parentElement.hidden = keys.every((k) => original[k]);
+  fill.onchange = () => paintIcons(original, files, raw);
+  const images = fill.checked
+    ? { ...builtin[0].images, ...original }
+    : original;
+  const available = keys.filter((k) => images[k]);
+  const chosen = available.filter((k) => !state.disabled?.includes(k));
+  const grid = detail.querySelector(".iconGrid");
+  grid.replaceChildren();
+  for (const k of available) {
+    const cell = document.createElement("div");
+    const label =
+      {
+        "audio-x-generic": "Music · FLAC",
+        "video-x-generic": "Video · MP4",
+        "package-x-generic": "ZIP · RAR",
+      }[k] || labels[keys.indexOf(k)];
+    const img = new Image();
+    img.alt = "";
+    img.src =
+      raw && original[k] ? "data:image/png;base64," + images[k] : images[k];
+    if (!original[k]) cell.classList.add("supplement");
+    cell.classList.toggle("excluded", !chosen.includes(k));
+    cell.title = label + (chosen.includes(k) ? "" : " · Off in All icons");
+    cell.append(img, document.createTextNode(label));
+    grid.append(cell);
+  }
+  detail.querySelector(".coverage").textContent =
+    available.length + " of " + keys.length + " icons";
+  detail.querySelector(".scopeNote").textContent = [
+    files ? number(files) + " image files in archive" : "",
+    fill.checked
+      ? keys.length - Object.keys(original).length + " from Aurora"
+      : "",
+    chosen.length + " selected",
+    new Set(available.map((k) => images[k])).size + " distinct images",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const withheld = [
+    ["folder", "Folders"],
+    ["user-desktop", "Desktop"],
+    ["drive-harddisk", "Hard drive"],
+    ["package-x-generic", "RAR"],
+    ["audio-x-generic", "Music"],
+    ["video-x-generic", "Video"],
+  ]
+    .filter(([k]) => !chosen.includes(k))
+    .map(([, l]) => l);
+  detail.querySelector(".gaps").textContent = withheld.length
+    ? "No override for " + withheld.join(", ") + "."
+    : "";
+  detail.querySelector(".confirm").disabled = !chosen.length;
+  const selectedDisks = (state.drives || []).join(", ");
+  if (selectedDisks && chosen.includes("drive-harddisk"))
+    detail.querySelector(".gaps").textContent +=
+      " Explorer drives · " + selectedDisks;
+}
 function details(p) {
-  detail.replaceChildren();
-  detail.innerHTML =
-    '<div class="row"><h2></h2><button onclick="detail.close()">Close</button></div><button class="by"></button><div class="wide"><img></div><p class="stats"></p><p class="details"></p><div class="row stores"></div><p>Apply downloads the pack here and updates supported Windows Explorer icons. The store links are optional.</p><button class="muted">Import local pack</button>';
+  if (pending || controlsMode || restoring) return;
+  const remote = !!p.key;
   const find = (q) => detail.querySelector(q);
+  detail.dataset.id = p.id;
+  detail.innerHTML = `
+    <div class="row inspectorHead"><strong>Preview</strong><button aria-label="Close preview" onclick="detail.close()">×</button></div>
+    <div class="inspectScroll">
+      <h2 id="inspectTitle"></h2><button class="by"></button>
+      <div class="wide"><img></div>
+      <h3 class="coverage" role="status">Reading pack…</h3>
+      <div class="scopeNote"></div><div class="gaps"></div>
+      <label class="completePack" hidden><input type="checkbox">Fill missing icons with Aurora</label>
+      <button class="tryAgain muted" hidden>Retry</button>
+      <div class="iconGrid"></div>
+      <details class="moreInfo"><summary>More info</summary><p class="stats"></p><p class="notes"></p><div class="stores"></div></details>
+    </div>
+    <div class="inspectorFoot"><button class="muted secondary"></button><button class="confirm" disabled>Apply</button></div>`;
   find("h2").textContent = p.name;
-  find(".by").textContent =
-    p.author + "  ·  " + p.count + (p.count === 1 ? " pack" : " packs") + "  ›";
+  find(".by").textContent = remote
+    ? p.author + " · " + p.count + (p.count === 1 ? " pack" : " packs")
+    : "";
+  find(".by").hidden = !remote;
   find(".by").onclick = () => {
     detail.close();
     authorView(p);
   };
-  art(find("img"), p);
-  find(".stats").textContent =
-    (p.downloads ? number(p.downloads) : "—") +
-    " downloads   ·   " +
-    p.score +
-    "% score   ·   " +
-    (p.comments || "—") +
-    " comments";
-  find(".details").textContent =
-    "Updated " +
-    p.date +
-    "  ·  " +
-    p.file +
-    "  ·  " +
-    p.tags.split(",").slice(0, 5).join(" · ");
-  for (const [host, name] of Object.entries({
-    gnome: "GNOME Look",
-    kde: "KDE Store",
-    pling: "Pling",
-  })) {
-    const b = document.createElement("button");
-    b.className = "action";
-    b.textContent = name + " ↗";
-    b.onclick = () => visit(p, host);
-    find(".stores").append(b);
-  }
-  find(".muted").onclick = () => {
+  find(".secondary").textContent = remote ? "Close" : "Customize";
+  find(".secondary").onclick = () => {
     detail.close();
-    edit(null);
-    titleBox.value = p.name.slice(0, 40);
-    upload.click();
+    if (!remote) edit(p);
   };
-  find(".stores").prepend(directButton(p));
+  find(".confirm").textContent = native ? "Apply" : "Simulate Apply";
+  find(".confirm").onclick = () => {
+    detail.close();
+    const fill = find(".completePack input").checked;
+    if (remote && fill && prepared.has(p.id)) {
+      pending = p.id;
+      installReady(p.id, prepared.get(p.id), true);
+    } else if (remote) startDownload(p);
+    else applyPack(p, fill);
+  };
+  find(".tryAgain").onclick = () => {
+    find(".tryAgain").hidden = true;
+    find(".coverage").textContent = "Reading pack…";
+    readPack(p.id);
+  };
+  if (remote) {
+    art(find(".wide img"), p, true);
+    find(".stats").textContent = [
+      number(p.downloads) + " downloads",
+      p.score + "% score",
+      p.date,
+    ].join(" · ");
+    find(".notes").textContent = [
+      p.file,
+      p.tags?.split(",").slice(0, 5).join(" · "),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    for (const [host, name] of Object.entries({
+      gnome: "GNOME Look",
+      kde: "KDE Store",
+      pling: "Pling",
+    })) {
+      const b = document.createElement("button");
+      b.textContent = name + " ↗";
+      b.onclick = () => visit(p, host);
+      find(".stores").append(b);
+    }
+  } else {
+    find(".wide").hidden = true;
+    find(".notes").textContent = p.origin
+      ? packs[p.origin]?.authors || p.origin
+      : builtin.includes(p)
+        ? "Rusty Icons original"
+        : "Saved on this device";
+  }
   detail.showModal();
+  if (!remote) return paintIcons(withFallbacks(p.images));
+  const pack = prepared.get(p.id);
+  if (pack) paintIcons(pack.images, pack.files, true);
+  else readPack(p.id);
 }
+function previewButton(el, p) {
+  const b = document.createElement("button");
+  b.className = "seePack";
+  b.textContent = "Preview";
+  b.title =
+    "Preview " +
+    p.name +
+    (p.key ? " · downloads the pack without applying it" : "");
+  b.onclick = () => details(p);
+  el.append(b);
+}
+detail.addEventListener("click", (e) => {
+  if (e.target === detail && e.clientX < detail.getBoundingClientRect().left)
+    detail.close();
+});
 function listing(p) {
   let el = document.createElement("article");
   el.className = "listing";
@@ -911,10 +1182,12 @@ function listing(p) {
   find(".numbers span:nth-child(2)").title = "OCS community score";
   find("time").textContent = p.date;
   find(".meta").append(directButton(p));
+  previewButton(el, p);
   gallery.append(el);
 }
 function browseGrid() {
   const q = query.value.trim().toLowerCase();
+  const words = q.split(/\s+/);
   const sorters = {
     Hot: (a, b) => b.hot - a.hot,
     Latest: (a, b) => b.date.localeCompare(a.date),
@@ -927,13 +1200,7 @@ function browseGrid() {
         ? state.fav.includes(p.id)
         : creatorFilter
           ? p.author === creatorFilter
-          : q
-              .split(/\s+/)
-              .every((word) =>
-                (p.name + " " + p.author + " " + p.tags)
-                  .toLowerCase()
-                  .includes(word),
-              ),
+          : words.every((word) => p.search.includes(word)),
     )
     .sort((a, b) => {
       const exact = (p) =>
@@ -1045,6 +1312,7 @@ function previewPack(step = 0) {
         return img;
       }),
   );
+  band.querySelector("#tryPreview").onclick = () => details(pack);
   band.querySelector("#tryApply").onclick = () => applyPack(pack);
   band.querySelector("#customize").onclick = () => edit(pack);
 }
@@ -1058,6 +1326,7 @@ function show(n) {
     button.setAttribute("aria-current", active ? "page" : "false");
     if (active) heading.textContent = n ? button.textContent : "Icon Store";
   }
+  thumbQueue.disconnect();
   gallery.replaceChildren();
   totals.hidden = filters.hidden = searchbox.hidden = !!n;
   more.hidden = true;
@@ -1114,6 +1383,7 @@ function show(n) {
     title.onclick = cover.onclick = () => edit(p);
     heart.onclick = () => toggle(p.id);
     action.onclick = () => applyPack(p);
+    previewButton(el, p);
     gallery.append(el);
   }
 }
@@ -1209,12 +1479,18 @@ async function savePack() {
     notice.textContent = e.message;
   }
 }
-async function applyPack(p) {
+async function applyPack(p, fill = false) {
   if (pending || controlsMode || restoring) return;
   try {
     pending = p.id;
     progress("Applying " + p.name + "…");
-    const chosen = Object.entries(selectedImages(p.images));
+    const chosen = Object.entries(
+      selectedImages({
+        ...(fill ? builtin[0].images : {}),
+        ...withFallbacks(p.images),
+      }),
+    );
+    if (!native) return simulate(Object.fromEntries(chosen));
     const images = {};
     for (const [k, v] of chosen) {
       const data = p.id === "pixel" ? v : await raster(v);
@@ -1419,5 +1695,6 @@ else {
     s = JSON.parse(localStorage.rustyIcons);
   } catch {}
   acceptCatalog(window.previewCatalog || [], false);
+
   loadState(s);
 }

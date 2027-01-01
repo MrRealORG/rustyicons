@@ -121,7 +121,62 @@ fn registry(id: &str) -> Result<RegKey> {
         .0)
 }
 fn notify() {
-    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) }
+    // Ask the shell to drop cached associations and redraw Desktop contents.
+    // This preserves running Explorer windows and does not delete cache files.
+    unsafe {
+        SHChangeNotify(
+            SHCNE_ASSOCCHANGED,
+            SHCNF_IDLIST | SHCNF_FLUSHNOWAIT,
+            None,
+            None,
+        )
+    }
+    if let Ok(d) = folder(&FOLDERID_Desktop) {
+        refresh_folder(&d);
+    }
+}
+pub fn fixed_drives() -> Vec<char> {
+    use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+    let mask = unsafe { GetLogicalDrives() };
+    ('A'..='Z')
+        .filter(|&letter| {
+            mask & (1u32 << (letter as u8 - b'A')) != 0
+                && unsafe { GetDriveTypeW(&HSTRING::from(format!(r"{letter}:\"))) == 3 }
+        })
+        .collect()
+}
+fn drive_registry(letter: char) -> Result<RegKey> {
+    ensure!(letter.is_ascii_uppercase(), "Invalid drive letter");
+    Ok(RegKey::predef(HKEY_CURRENT_USER)
+        .create_subkey(format!(
+            r"Software\Classes\Applications\Explorer.exe\Drives\{letter}\DefaultIcon"
+        ))?
+        .0)
+}
+pub fn refresh_icons(root: &Path, theme: &Path) -> Result<String> {
+    for (_, id) in FOLDERS {
+        if let Ok(d) = folder(&id) {
+            refresh_folder(&d);
+        }
+    }
+    for d in picked(root) {
+        refresh_folder(&d)
+    }
+    for letter in fixed_drives() {
+        refresh_folder(Path::new(&format!(r"{letter}:\")));
+    }
+    notify();
+    Ok(format!(
+        "Sent an icon refresh to Windows. {}",
+        host_hint(theme)
+    ))
+}
+fn host_hint(theme: &Path) -> &'static str {
+    if host_selected(theme) {
+        "If rustyfiles still shows old icons, switch File and folder icons to Windows and back to RustyIcons."
+    } else {
+        "In rustyfiles choose Appearance → File and folder icons → RustyIcons."
+    }
 }
 fn archive(p: &Path, v: Value) -> Result<()> {
     use std::io::Write;
@@ -234,6 +289,7 @@ fn refresh_folder(dir: &Path) {
     unsafe {
         let h = HSTRING::from(dir.as_os_str());
         SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(h.as_ptr().cast()), None);
+        SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, Some(h.as_ptr().cast()), None);
         if let Some(parent) = dir.parent() {
             let h = HSTRING::from(parent.as_os_str());
             SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, Some(h.as_ptr().cast()), None);
@@ -320,29 +376,62 @@ fn restore_previous(root: &Path, mut report: Option<&mut Vec<String>>) -> Result
         if !j.exists() {
             continue;
         }
-        let v: Value = serde_json::from_slice(&fs::read(&j)?)?;
-        let key = registry(id)?;
-        if key.get_value::<String, _>(n).ok().as_deref() == v["new"].as_str() {
-            if let Some(s) = v["old"].as_str() {
-                key.set_raw_value(
-                    n,
-                    &winreg::RegValue {
-                        bytes: B64.decode(s)?,
-                        vtype: if v["expand"] == true {
-                            REG_EXPAND_SZ
-                        } else {
-                            REG_SZ
-                        },
-                    },
-                )?
-            } else {
-                key.delete_value(n)?
+        restore_value(&j, registry(id)?, n)?;
+    }
+    // Include disconnected letters when restoring a previous selection.
+    for letter in 'A'..='Z' {
+        let j = root.join(format!("drive-{letter}.json"));
+        if j.try_exists()? {
+            restore_value(&j, drive_registry(letter)?, "")?;
+            if fixed_drives().contains(&letter) {
+                refresh_folder(Path::new(&format!(r"{letter}:\")));
             }
         }
-        fs::remove_file(j)?;
     }
     notify();
     ensure!(failures.is_empty(), "{}", failures.join(", "));
+    Ok(())
+}
+fn restore_value(j: &Path, key: RegKey, n: &str) -> Result<()> {
+    let v: Value = serde_json::from_slice(&fs::read(&j)?)?;
+
+    if key.get_value::<String, _>(n).ok().as_deref() == v["new"].as_str() {
+        if let Some(s) = v["old"].as_str() {
+            key.set_raw_value(
+                n,
+                &winreg::RegValue {
+                    bytes: B64.decode(s)?,
+                    vtype: if v["expand"] == true {
+                        REG_EXPAND_SZ
+                    } else {
+                        REG_SZ
+                    },
+                },
+            )?
+        } else {
+            key.delete_value(n)?
+        }
+    }
+    fs::remove_file(j)?;
+    Ok(())
+}
+fn change_value(j: &Path, key: RegKey, n: &str, icon: &str) -> Result<()> {
+    let old = match key.get_raw_value(n) {
+        Ok(v) => Some(v),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    ensure!(
+        old.as_ref()
+            .is_none_or(|v| matches!(v.vtype, REG_SZ | REG_EXPAND_SZ)),
+        "Unexpected registry type"
+    );
+    let new = format!("{icon},0");
+    archive(
+        j,
+        json!({"old":old.as_ref().map(|v|B64.encode(&v.bytes)),"expand":old.is_some_and(|v|v.vtype==REG_EXPAND_SZ),"new":new}),
+    )?;
+    key.set_value(n, &new)?;
     Ok(())
 }
 fn install_folder(root: &Path, d: PathBuf, k: &str, icon: &str) -> Result<()> {
@@ -365,7 +454,18 @@ fn install_folder(root: &Path, d: PathBuf, k: &str, icon: &str) -> Result<()> {
     refresh_folder(&d);
     Ok(())
 }
-pub fn apply(root: &Path, theme: &Path, images: &Value, picked: &[PathBuf]) -> Result<String> {
+pub fn apply(
+    root: &Path,
+    theme: &Path,
+    images: &Value,
+    picked: &[PathBuf],
+    drives: &[char],
+) -> Result<String> {
+    let fixed = if drives.is_empty() {
+        Vec::new()
+    } else {
+        fixed_drives()
+    };
     let mut pngs = vec![];
     for (k, v) in images.as_object().context("Invalid icons")? {
         ensure!(ALLOWED.contains(&k.as_str()), "Invalid icon name");
@@ -403,12 +503,17 @@ pub fn apply(root: &Path, theme: &Path, images: &Value, picked: &[PathBuf]) -> R
     if !picked.is_empty() && images.get("folder").is_none() {
         report.push("No generic Folder icon selected for your extra folders.".to_owned())
     }
+    let mut disk_count = 0;
+    if !drives.is_empty() && images.get("drive-harddisk").is_none() {
+        report.push("No Hard drive icon selected for Explorer.".to_owned());
+    }
     for (k, data, icon_data) in pngs {
         for name in icon_names(k) {
             fs::write(dest.join(format!("{name}.png")), &data)?;
             files += 1;
         }
         if !(k == "folder" && !picked.is_empty())
+            && !(k == "drive-harddisk" && !drives.is_empty())
             && !FOLDERS.iter().any(|(name, _)| name == k)
             && !REG.iter().any(|(name, _, _)| name == k)
         {
@@ -421,6 +526,22 @@ pub fn apply(root: &Path, theme: &Path, images: &Value, picked: &[PathBuf]) -> R
         let path = root.join(format!("{k}-{:016x}.ico", hash.finish()));
         fs::write(&path, icon_data)?;
         let icon = path.to_str().context("Unsupported path")?;
+        if k == "drive-harddisk" {
+            for &letter in drives {
+                if !fixed.contains(&letter) {
+                    report.push(format!("Skipped {letter}: it is no longer a fixed drive."));
+                    continue;
+                }
+                let j = root.join(format!("drive-{letter}.json"));
+                match drive_registry(letter).and_then(|key| change_value(&j, key, "", icon)) {
+                    Ok(()) => {
+                        disk_count += 1;
+                        refresh_folder(Path::new(&format!(r"{letter}:\")));
+                    }
+                    Err(e) => report.push(format!("{letter}: {e}")),
+                }
+            }
+        }
         if k == "folder" {
             let mut i = 0u32;
             for d in picked {
@@ -443,33 +564,14 @@ pub fn apply(root: &Path, theme: &Path, images: &Value, picked: &[PathBuf]) -> R
         }
         for (i, (_, id, n)) in REG.iter().enumerate().filter(|(_, r)| r.0 == k) {
             let key = registry(id)?;
-            let old = match key.get_raw_value(n) {
-                Ok(v) => Some(v),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-                Err(e) => return Err(e.into()),
-            };
-            ensure!(
-                old.as_ref()
-                    .is_none_or(|v| matches!(v.vtype, REG_SZ | REG_EXPAND_SZ)),
-                "Unexpected registry type"
-            );
-            let new = format!("{icon},0");
-            archive(
-                &root.join(format!("reg{i}.json")),
-                json!({"old":old.as_ref().map(|v|B64.encode(&v.bytes)),"expand":old.is_some_and(|v|v.vtype==REG_EXPAND_SZ),"new":new}),
-            )?;
-            key.set_value(n, &new)?;
+            change_value(&root.join(format!("reg{i}.json")), key, n, icon)?;
             count += 1
         }
     }
     notify();
-    let hint = if host_selected(theme) {
-        "If icons are cached, switch to Windows and back to RustyIcons."
-    } else {
-        "Select RustyIcons in Rusty Files → Appearance → File and folder icons."
-    };
+    let hint = host_hint(theme);
     Ok(format!(
-        "Rusty Files · {slots} icons ({files} names). Explorer · {folders} folders, {count} shell settings. {hint} {}",
+        "Rusty Files · {slots} icons ({files} names). Explorer · {folders} folders, {disk_count} drives, {count} shell settings. {hint} {}",
         report.join(", ")
     ))
 }
@@ -477,6 +579,27 @@ pub fn apply(root: &Path, theme: &Path, images: &Value, picked: &[PathBuf]) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn registry_icon_roundtrip() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("RustyIcons-reg-test-{}", std::process::id()));
+        fs::create_dir(&root)?;
+        let j = root.join("backup.json");
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let path = format!(r"Software\RustyIcons-test-{}", std::process::id());
+        let open = || hkcu.create_subkey(&path).map(|r| r.0);
+        open()?.set_value("", &"original")?;
+        change_value(&j, open()?, "", "updated.ico")?;
+        assert_eq!(open()?.get_value::<String, _>("")?, "updated.ico,0");
+        restore_value(&j, open()?, "")?;
+        assert_eq!(open()?.get_value::<String, _>("")?, "original");
+        change_value(&j, open()?, "", "updated.ico")?;
+        open()?.set_value("", &"changed externally")?;
+        restore_value(&j, open()?, "")?;
+        assert_eq!(open()?.get_value::<String, _>("")?, "changed externally");
+        hkcu.delete_subkey(path)?;
+        fs::remove_dir(root)?;
+        Ok(())
+    }
     #[test]
     fn folder_roundtrip() -> Result<()> {
         let root = std::env::temp_dir().join(format!("RustyIcons-test-{}", std::process::id()));
