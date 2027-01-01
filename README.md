@@ -1,4 +1,4 @@
-# Rusty Icons 0.7.0 • Windows x64 experimental build
+# Rusty Icons 0.7.1 • Windows x64 experimental build
 
 Requires Windows 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Files build with local add-on support. Unsigned development build, cross-compiled on Linux. Test in a disposable Windows account before using it on your usual profile. No administrator access required.
 
@@ -20,7 +20,7 @@ Use **All icons** to pick individual items or choose **Folders only**. Save your
 
 ## Install with the local catalog
 
-1. Extract the outer download. Keep the inner rustyicons-0.7.0-x64.zip intact. Exit Rusty Files completely.
+1. Extract the outer download. Keep the inner rustyicons-0.7.1-x64.zip intact. Exit Rusty Files completely.
 2. Open PowerShell in the extracted folder. Run the following with the location of your Rusty Files executable.
 
        .\Open-Addons.ps1 -RustyFiles "C:\path\to\rustyfiles.exe"
@@ -32,7 +32,7 @@ For standalone testing extract the tagged release ZIP or the inner ZIP to its ow
 
 ## Use
 
-Drag an empty part of the title bar to move the window. Double-click to maximize or restore it. Select the blue folder to open About. The glass dock floats over the gallery. Hover over an icon to enlarge it or enable reduced motion in Windows to keep the icons still. Ctrl+K focuses search. Use the clear button to reset your search and keep typing. Ctrl+1 opens Explore, Ctrl+2 Favorites, Ctrl+3 Upload and Ctrl+4 Downloaded. The initial window adapts to the primary display scale. A second instance reports that the first is already open.
+Drag an empty part of the title bar to move the window. Double-click to maximize or restore it. Select the blue folder to open About. Use the text tabs to browse. The **+** button opens the editor to create or upload a pack. Ctrl+K focuses search. Use the clear button to reset your search and keep typing. Ctrl+1 opens Explore, Ctrl+2 Favorites, Ctrl+3 Upload and Ctrl+4 Downloaded. The initial window adapts to the primary display scale. A second instance reports that the first is already open.
 
 Explore opens the shared GNOME Look, KDE Store and Pling Full Icon Themes feed (OCS category 132). The bundled snapshot contains 1,302 distinct returned IDs and 570 creator accounts. The service reported 1,305 entries but returned 1,302 across 14 pages. Creator totals count account handles. Hot combines logarithmic download counts, score and update recency relative to the newest entry. It is an app ranking. Latest sorts by update date.
 
@@ -40,7 +40,7 @@ Select a creator to see their packs. Select a cover for details. Apply works dir
 
 The Windows app requests fresh links from the OCS API and tries up to three free archives. Supported formats include ZIP, TAR, TAR.GZ, TAR.XZ, TAR.BZ2 and unencrypted 7z. Only matching icon images are used. The add-on does not execute installers or extract arbitrary paths. Downloads are limited to 96 MiB per file. Files without standard icon names, links, unsupported hosts, encrypted archives, unavailable files and rate limits can prevent a match. The app can reuse a generic folder for missing special folders and an empty trash icon for both states. File-only packs are supported in Rusty Files. Check the license before sharing any imported pack.
 
-Choose Local packs to edit a bundled theme, or Upload to build a pack from scratch. Use Set thumbnail for a picture. Import accepts ZIP, TAR, TAR.GZ, TGZ or image selections with standard names like folder-downloads.svg. Extract XZ, BZ2 or 7Z first. TAR import reads regular images only and skips links. Use Replace icon for an arbitrary file. Click Save to Downloaded. Favorites use the heart. The info button links to GNOME Look in your browser.
+Choose Local packs to edit a bundled theme, or **+** to build a pack from scratch. Use Set thumbnail for a picture. Import accepts ZIP, TAR, TAR.GZ, TGZ or image selections with standard names like folder-downloads.svg. Extract XZ, BZ2 or 7Z first. TAR import reads regular images only and skips links. Use Replace icon for an arbitrary file. Click Save to Downloaded. Favorites use the heart. The info button links to GNOME Look in your browser.
 
 Rusty Files reads folders and file types from the generated RustyIcons theme. Matching icons can appear in file lists for PDFs, text, media, Office documents, archives, code and disk images. Thumbnails, custom application icons and host overrides can take priority.
 
