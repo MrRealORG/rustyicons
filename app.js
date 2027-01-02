@@ -260,7 +260,41 @@ function appearanceMode(mode) {
 function openStyles() {
   stylesPanel.showModal();
 }
-function folderStatus(dirs, connected) {
+let checkedHost = false, hasTheme = false, connectOnApply = false;
+function askConnection() {
+  folderPanel.close();
+  linkTiming.textContent = hasTheme
+    ? "Switch to your installed pack now? Explorer will stay as it is."
+    : "When you apply your first pack in this session, Rusty Files will use it too. Preview and Download won’t switch icons.";
+  acceptLink.textContent = hasTheme ? "Switch now" : "Connect on Apply";
+  linkPrompt.showModal();
+}
+linkButton.onclick = askConnection;
+skipLink.onclick = () => linkPrompt.close();
+linkPrompt.onclose = () => {
+  state.linkAsked = true;
+  persist();
+};
+function connectHost() {
+  connectOnApply = false;
+  restoring = true;
+  progress("Connecting Rusty Files…");
+  post("connect");
+}
+acceptLink.onclick = () => {
+  linkPrompt.close();
+  if (hasTheme) return connectHost();
+  connectOnApply = true;
+  feedback("Choose a pack and click Apply to connect Rusty Files.");
+};
+function folderStatus(dirs, connected, installed = false) {
+  hasTheme = installed;
+  linkButton.hidden = !native || connected;
+  if (native && !checkedHost && arguments.length === 3) {
+    checkedHost = true;
+    if (!connected && !state.linkAsked && !pending && !document.querySelector("dialog[open]"))
+      askConnection();
+  }
   const list = document.getElementById("targetList");
   list.replaceChildren();
   for (const path of dirs) {
@@ -273,8 +307,9 @@ function folderStatus(dirs, connected) {
     : "Folders";
   clearDirs.hidden = !dirs.length;
   hostInfo.textContent = connected
-    ? "RustyIcons is selected. If a previous pack still appears, switch to Windows and back to RustyIcons."
-    : "After Apply, open Settings → Appearance → File and folder icons in Rusty Files and choose RustyIcons.";
+    ? "RustyIcons is selected. Restart Rusty Files if you still see old icons."
+    : connectOnApply ? "Your next Apply will also select RustyIcons."
+    : "Connect to use your pack in Rusty Files.";
 }
 function driveStatus(letters) {
   const host = document.getElementById("driveList");
@@ -414,7 +449,7 @@ function post(op, data) {
       localStorage.rustyIcons = JSON.stringify(data);
     } catch {}
   } else if (op === "undo")
-    feedback("Restored Explorer icons. Select Windows in Rusty Files.");
+    feedback("Restored Explorer icons. Restart Rusty Files to refresh its icons.");
   else if (op === "apply")
     feedback("Open the Windows add-on to change Explorer.", false);
 }
@@ -422,6 +457,7 @@ function persist() {
   post("save", state);
 }
 function feedback(msg, ok = true) {
+  const switchNow = ok && pending && !saveOnly && connectOnApply;
   restoring = false;
   toast.classList.remove("working");
   document.body.classList.remove("busy");
@@ -447,8 +483,9 @@ function feedback(msg, ok = true) {
       );
 
   }
-  if (ok && msg === "Restored Explorer icons. Select Windows in Rusty Files.") {
+  if (ok && msg === "Restored Explorer icons. Restart Rusty Files to refresh its icons.") {
     if (!native) msg = "Demo selection cleared. Windows is unchanged.";
+    connectOnApply = false;
     state.drives = [];
     state.current = null;
     state.report = "";
@@ -460,6 +497,7 @@ function feedback(msg, ok = true) {
       .forEach((e) => e.classList.remove("applied"));
   }
   pending = null;
+  if (switchNow) return connectHost();
   toast.textContent = msg.length > 320 ? msg.slice(0, 318) + "…" : msg;
   if (!ok && folderPanel.open) hostInfo.textContent = msg;
   clearTimeout(timer);

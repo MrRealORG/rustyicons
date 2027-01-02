@@ -173,9 +173,9 @@ pub fn refresh_icons(root: &Path, theme: &Path) -> Result<String> {
 }
 fn host_hint(theme: &Path) -> &'static str {
     if host_selected(theme) {
-        "If rustyfiles still shows old icons, switch File and folder icons to Windows and back to RustyIcons."
+        "If rustyfiles still shows old icons, restart Rusty Files."
     } else {
-        "In rustyfiles choose Appearance → File and folder icons → RustyIcons."
+        "Use Folders → Connect to select RustyIcons."
     }
 }
 fn archive(p: &Path, v: Value) -> Result<()> {

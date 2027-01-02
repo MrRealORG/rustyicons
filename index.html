@@ -412,6 +412,11 @@ body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
 main::-webkit-scrollbar{width:6px}
 main::-webkit-scrollbar-thumb{background:#9499a660;border-radius:6px}
 main::-webkit-scrollbar-button{display:none}
+#linkPrompt{width:min(390px,90vw);background:var(--panel);backdrop-filter:none}
+#linkPrompt::backdrop{background:#080b1266;backdrop-filter:none}
+#linkPrompt p{line-height:1.5;font-size:13px;color:var(--dim)}
+#linkPrompt .row{margin-top:20px;justify-content:space-between}
+#linkButton[hidden]{display:none}
 </style>
 <div id="titlebar">
   <button id="brand" title="About Rusty Icons" aria-label="About Rusty Icons" onclick="about.showModal()"><!--LOGO--></button>
@@ -476,10 +481,16 @@ main::-webkit-scrollbar-button{display:none}
   </div>
   <p>Glass follows Rusty Files. To change folder and file icons too, apply a pack in Explore.</p>
 </dialog>
+<dialog id="linkPrompt" aria-labelledby="linkTitle">
+  <h2 id="linkTitle">Use RustyIcons in Rusty Files?</h2>
+  <p id="linkTiming"></p>
+  <p>Only the file and folder icon settings will change. Restore brings back your previous choice. Restart Rusty Files if the change doesn’t appear.</p>
+  <div class="row"><button id="skipLink" autofocus>Not now</button><button class="action" id="acceptLink">Connect</button></div>
+</dialog>
 <dialog id="folderPanel" aria-label="Where icons appear">
   <div class="row"><h2>Where icons appear</h2><button onclick="folderPanel.close()">Done</button></div>
   <h3>Rusty Files</h3>
-  <p id="hostInfo"></p>
+  <p id="hostInfo"></p><button id="linkButton" class="action" hidden>Connect</button>
   <p>Folder previews still visible? Check that Folder is enabled and the pack includes it. Custom folder icons and content previews may take priority.</p>
   <h3>Windows Explorer</h3>
   <p>Personal folders, This PC, Network and the Recycle Bin use matching icons. For other folders, select them below, enable Folder in All icons and apply a pack. Subfolders stay unchanged.</p>
@@ -498,7 +509,7 @@ main::-webkit-scrollbar-button{display:none}
 <dialog id="guide"><div class="row"><h2>Make it yours</h2><button onclick="guide.close()">Done</button></div>
 <div class="step"><b>1</b><div><strong>Find a look</strong><p>Preview a pack to check coverage. Download saves compatible icons for later without changing your theme.</p></div></div>
 <div class="step"><b>2</b><div><strong>Choose your icons</strong><p>Open All icons and uncheck anything you want to leave out. Click Apply on a pack to update supported Explorer icons.</p></div></div>
-<div class="step"><b>3</b><div><strong>Connect Rusty Files once</strong><p>Under Appearance → File and folder icons, choose RustyIcons. If cached, select Windows and then RustyIcons. Use Folders to choose extra Explorer folders.</p></div></div>
+<div class="step"><b>3</b><div><strong>Connect Rusty Files once</strong><p>Choose Connect on first launch or under Folders. Restart Rusty Files if your icons haven’t refreshed.</p></div></div>
 <div class="step"><b>4</b><div><strong>Go back anytime</strong><p>Restore undoes Explorer changes and removes the generated pack. Select Windows in Rusty Files to switch back. Your library stays saved.</p></div></div>
 <button class="muted" onclick="guide.close();about.showModal()">About &amp; sources</button></dialog>
 <dialog id="detail" aria-labelledby="inspectTitle"></dialog><nav aria-label="Main" id="dock">

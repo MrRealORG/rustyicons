@@ -1,4 +1,4 @@
-# Rusty Icons 0.8.1 • Windows x64 experimental build
+# Rusty Icons 0.8.2 • Windows x64 experimental build
 
 Targets Windows 10 and 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Files build with local add-on support. Unsigned development build, cross-compiled on Linux. Test in a disposable Windows account before using it on your usual profile. No administrator access required.
 
@@ -18,16 +18,18 @@ Use **Appearance** to switch between Glass, Pearl, Ink and Pixel. Glass follows 
 
 1. For ordinary Windows Explorer folders, open **Folders → Choose folders** and select up to 64 local folders together. Keep **Folder** enabled under **All icons**. Subfolders are left alone.
 2. Apply a pack. The Folders panel shows what was installed and which folders were skipped. Apply replaces the previous set, including when a new pack only supplies file icons.
-3. In Rusty Files, choose **Settings → Appearance → File and folder icons → RustyIcons**. If an older pack is cached, switch to **Windows**, then back to **RustyIcons**. The host controls the selection and caches.
+3. Confirm **Switch now** on first open if you already have a pack. Otherwise choose **Connect on Apply** and apply a pack in this session. **Not now** leaves your selection alone. You can connect later under **Folders → Connect**. Restart Rusty Files if it still displays the previous theme.
+
+Connecting edits only icon_theme and icon_theme_pack in the current Rusty Files settings.toml. It saves the previous values in rustyicons-previous.toml beside that file. Restore and uninstall use that backup.
 4. Use **Restore** before moving or renaming a customized folder. If a folder disappears, the backup stays on disk. Return it to the original path and retry Restore. Independently edited desktop.ini files are protected from overwrites.
 
 Under **Folders → Fixed drives**, select drive letters to use the Hard drive icon in Explorer. No drive is selected by default. This uses per-user Explorer settings and leaves drive contents alone. Windows may ignore the override in some views. Apply sends an icon refresh automatically. Use **Folders → Refresh Windows icons** to request it again. Changing Desktop changes the folder icon, leaving shortcuts and their targets alone.
 
-Use **All icons** to pick individual items or choose **Folders only**. Save your selection, then click **Apply** on a pack. Your choice applies to future packs. Unchecked slots revert to their previous Explorer settings and lose their RustyIcons overrides on the next successful apply. Downloads keep the full converted set. The red **Restore** button restores Explorer settings and removes the generated RustyIcons folder. Select Windows in Rusty Files to switch its setting back. Guide opens the short walkthrough.
+Use **All icons** to pick individual items or choose **Folders only**. Save your selection, then click **Apply** on a pack. Your choice applies to future packs. Unchecked slots revert to their previous Explorer settings and lose their RustyIcons overrides on the next successful apply. Downloads keep the full converted set. The red **Restore** button restores Explorer settings and removes the generated RustyIcons folder. Restart Rusty Files to refresh cached icons. Guide opens the short walkthrough.
 
 ## Install with the local catalog
 
-1. Extract the outer download. Keep the inner rustyicons-0.8.1-x64.zip intact. Exit Rusty Files completely.
+1. Extract the outer download. Keep the inner rustyicons-0.8.2-x64.zip intact. Exit Rusty Files completely.
 2. Open PowerShell in the extracted folder. Run the following with the location of your Rusty Files executable.
 
        .\Open-Addons.ps1 -RustyFiles "C:\path\to\rustyfiles.exe"
@@ -55,13 +57,13 @@ Explorer targets include Desktop, Downloads, Documents, Music, Pictures and Vide
 
 ## Undo
 
-Use Restore or run .\rustyicons.exe --restore to undo Explorer changes and remove the generated theme. Choose Windows in Rusty Files to restore its own icons. Close the add-on before removing it through the store. The --uninstall hook restores Explorer and removes the generated theme. Separately changed desktop.ini files are left alone on conflict. Keep the backup files until restoration succeeds. If a write reports a failure, use Restore before trying again.
+Use Restore or run .\rustyicons.exe --restore to undo Explorer changes and remove the generated theme. Restore also undoes a confirmed connection unless you have since selected another theme. Close the add-on before removing it through the store. The --uninstall hook restores Explorer and removes the generated theme. Separately changed desktop.ini files are left alone on conflict. Keep the backup files until restoration succeeds. If a write reports a failure, use Restore before trying again.
 
 Settings, backups, generated ICOs, WebView2 data, favorites and user imports remain in %LOCALAPPDATA%\RustyIcons. Do not delete this folder while a theme is applied. Only use one instance at a time. Explorer changes affect the current account even from a test configuration. Uploaded images remain local. Browsing loads previews via HTTPS from images.pling.com. Preview and Apply can send the public item ID to the store API and fetch the selected file from store servers or approved HTTPS mirrors including GitHub, GitLab, OpenCode and DigitalOcean Spaces. It does not upload local artwork. Network services receive standard connection metadata. Refresh in the Windows app uses Windows System32 curl.exe to request paginated public metadata from api.gnome-look.org and api.kde-look.org. A successful refresh replaces catalog.json in the local data folder. Search and filtering are local. Store links open the chosen host in your browser. The standalone HTML preview uses only the bundled catalog and cannot apply changes to Windows. WebView2 has its own runtime policies.
 
 ## Development
 
-Guide and All icons run inside the existing WebView. Windows 10 skips HyperGlass desktop capture. Windows 11 can use HyperGlass.
+Guide and All icons run inside the existing WebView. Windows 10 and 11 both follow the host HyperGlass preference.
 
 Rust 2024, Tao, Wry and the upstream rf-glass source at gelenmedya/rustyfiles bdbc8bdb71ac7e0beca99c4e4770f5d7dcd41b67 with standalone Cargo metadata. Build with cargo build --locked --release on Windows x64. GNU builds need a target-compatible windres on PATH and require the x64 Microsoft WebView2Loader.dll from webview2-com-sys 0.38.2 alongside the executable. A cross-build uses the upstream runtime shader compiler. The source package includes the editable UI and original SVG data in assets.js. The source license is MIT. Aurora is generated from original paths in app.js. Credits for third-party packs are in credits/ and ICONS-COPYING. Icon selections from WhiteSur, Fluent and Tela retain GPL v3 and their upstream credits. Check rights before publishing imported packs.
 

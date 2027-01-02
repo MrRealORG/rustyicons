@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod catalog;
+mod connection;
 mod download;
 mod format;
 mod shell;
@@ -30,12 +31,7 @@ fn appearance(path: &PathBuf) -> Value {
 }
 fn configure(h: isize, v: &Value, attached: &mut bool) {
     let dark = v["theme"] != "light";
-    // Windows 10 uses the solid WebView background without desktop capture.
-    let supported = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
-        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
-        .and_then(|k| k.get_value::<String, _>("CurrentBuildNumber"))
-        .ok().and_then(|s| s.parse::<u32>().ok()).is_some_and(|build| build >= 22000);
-    let glass = supported && v["material"] == "glass";
+    let glass = v["material"] == "glass";
     if !glass && *attached {
         rf_glass::detach(h);
         *attached = false
@@ -168,12 +164,17 @@ fn change_icons(
     match msg["op"].as_str() {
         Some("refresh-icons") => shell::refresh_icons(root, theme),
         Some("apply") => shell::apply(root, theme, &msg["data"], picked, &drives),
+        Some("connect") => {
+            connection::change(theme, false)?;
+            Ok("RustyIcons selected. Restart Rusty Files if icons have not updated.".into())
+        }
         Some("undo") => {
+            connection::change(theme, true)?;
             shell::undo(root)?;
             if theme.join(".rustyicons").is_file() {
                 shell::remove_generated(theme, true)?
             }
-            Ok("Restored Explorer icons. Select Windows in Rusty Files.".into())
+            Ok("Restored Explorer icons. Restart Rusty Files to refresh its icons.".into())
         }
         Some("cache" | "install") => {
             let id = msg["data"]["id"]
@@ -255,6 +256,7 @@ fn run() -> Result<()> {
             let _ = fs::remove_file(&stop);
         }
         let _guard = lock()?;
+        connection::change(&theme, true)?;
         shell::undo(&root)?;
         if theme.join(".rustyicons").is_file() {
             shell::remove_generated(&theme, true)?
@@ -486,9 +488,9 @@ fn run() -> Result<()> {
                                 }
                             }
                             web.evaluate_script(&format!(
-                                "folderStatus({},{})",
+                                "folderStatus({},{},{})",
                                 json!(picked),
-                                shell::host_selected(&theme)
+                                shell::host_selected(&theme), theme.join(".rustyicons").is_file()
                             ))?;
                             Ok(String::new())
                         }
@@ -525,7 +527,7 @@ fn run() -> Result<()> {
                             }
                             Ok(String::new())
                         }
-                        Some("cache" | "install" | "apply" | "undo" | "refresh-icons") => {
+                        Some("connect" | "cache" | "install" | "apply" | "undo" | "refresh-icons") => {
                             if editing.is_some() {
                                 return Ok(String::new());
                             }
