@@ -12,6 +12,8 @@ Open **Apps**, select one of six designs or **Use image**, then **Choose shortcu
 
 The app saves the original shortcut and a copy of the applied version under %LOCALAPPDATA%\RustyIcons\shortcuts. **Apps → Restore app icons** reverses changes in order and removes generated shortcuts if unchanged. Edited or moved shortcuts keep their backups. Move a shortcut back to its original path before restoring. Full Restore and uninstall also attempt to undo shortcut changes. Generated shortcut files need a desktop volume supporting hard links.
 
+Open About and click Check downloads on GitHub to request Windows ZIP totals from the public GitHub releases API, including prereleases. The host maintains a separate cache.
+
 ## Community packs
 
 Use **+** to import or create a pack. Enter a creator name and save to place it at the top of Downloaded. Downloaded also checks the local pack cache, including cached packs no longer in the current feed.

@@ -345,6 +345,32 @@ function refreshIcons() {
   progress("Refreshing Windows icons…");
   post("refresh-icons");
 }
+releaseCounts.onclick = async () => {
+  releaseCounts.disabled = true;
+  releaseStats.textContent = "Checking GitHub…";
+  try {
+    let total=0;
+    const rows=[];
+    for(let page=1; ;page++){
+      const r=await fetch("https://api.github.com/repos/MrRealORG/rustyicons/releases?per_page=100&page="+page,
+        {credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(12000)});
+      if(!r.ok)throw Error();
+      const releases=await r.json();
+      for(const release of releases){
+        const files=release.assets.filter(a=>/^rustyicons-.*-x64[.]zip$/i.test(a.name));
+        if(!files.length)continue;
+        const count=files.reduce((n,a)=>n+a.download_count,0);
+        rows.push(release.tag_name+" · "+number(count));
+        total+=count;
+      }
+      if(releases.length<100)break;
+    }
+    releaseStats.style.whiteSpace="pre-line";
+    releaseStats.textContent=[number(total)+" Windows downloads across all releases",...rows].join("\n");
+  }catch{
+    releaseStats.textContent="GitHub counts unavailable. Check your connection or try again later.";
+  }finally{releaseCounts.disabled=false}
+};
 function openApps() {
   if(pending || restoring) return;
   appNote.textContent="";
