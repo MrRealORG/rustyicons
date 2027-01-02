@@ -228,7 +228,8 @@ let state = { fav: [], local: [], saved: [] },
   page = 0,
   editing = null,
   timer,
-  pending = null;
+  pending = null,
+  saveOnly = false;
 const paths = {
   Explore:
     "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M16 8L13.5 13.5L8 16L10.5 10.5Z",
@@ -299,7 +300,7 @@ function driveStatus(letters) {
   if (!host.childElementCount) host.textContent = "No fixed disks found.";
 }
 function refreshIcons() {
-  if (pending || restoring || controlsMode) return;
+  if (pending || restoring) return;
   if (!native) {
     hostInfo.textContent = "Refresh is available in the Windows app.";
     return;
@@ -310,7 +311,7 @@ function refreshIcons() {
   post("refresh-icons");
 }
 function openFolders() {
-  if (pending || controlsMode || restoring) return;
+  if (pending || restoring) return;
   if (native) {
     post("drives");
     post("folders", "status");
@@ -425,6 +426,17 @@ function feedback(msg, ok = true) {
   toast.classList.remove("working");
   document.body.classList.remove("busy");
   if (ok && pending) {
+    if (!state.saved.includes(pending)) state.saved.push(pending);
+    for (const b of document.querySelectorAll(".getPack"))
+      if (b.dataset.pack === pending) {
+        b.textContent = "Saved";
+        b.disabled = true;
+      }
+    if (!saveOnly) markApplied(msg);
+    persist();
+  }
+  saveOnly = false;
+  function markApplied(msg) {
     reportText.textContent = msg;
     state.report = msg;
     state.current = pending;
@@ -433,8 +445,7 @@ function feedback(msg, ok = true) {
       .forEach((el) =>
         el.classList.toggle("applied", el.dataset.id === pending),
       );
-    if (!state.saved.includes(pending)) state.saved.push(pending);
-    persist();
+
   }
   if (ok && msg === "Restored Explorer icons. Select Windows in Rusty Files.") {
     if (!native) msg = "Demo selection cleared. Windows is unchanged.";
@@ -729,6 +740,8 @@ function readPack(id) {
     return;
   }
   reading = id;
+  if (viewing(id)) detail.querySelector(".coverage").textContent =
+    state.saved.includes(id) ? "Loading saved icons…" : "Downloading pack…";
   const key = id.slice(4);
   if (native) post("download", key);
   else if (window.samples?.[key]) receivePack(window.samples[key]);
@@ -757,15 +770,22 @@ function packError(reason) {
   if (pending && (!reading || pending === reading)) feedback(reason, false);
   nextRead();
 }
-function startDownload(p) {
-  if (pending || controlsMode || restoring) return;
+function startDownload(p, only = false) {
+  if (pending || restoring) return;
+  saveOnly = only;
   pending = p.id;
   const cached = prepared.get(p.id);
-  if (cached) return installReady(p.id, cached);
+  if (cached) return finishRead(p.id, cached);
   progress(
     (state.saved.includes(p.id) ? "Loading " : "Downloading ") + p.name + "…",
   );
   readPack(p.id);
+}
+function finishRead(id, pack) {
+  if (!saveOnly) return installReady(id, pack);
+  if (!native) return feedback("Demo only · Pack marked as downloaded.");
+  progress("Saving to Downloaded…");
+  post("cache", { id: id.slice(4), ...pack });
 }
 async function installReady(id, pack, fill = false) {
   try {
@@ -810,14 +830,18 @@ async function receivePack(data) {
       const entries = Object.entries(data.images).filter(([k]) =>
         keys.includes(k),
       );
-      for (let i = 0; i < entries.length; i += 4)
+      for (let i = 0; i < entries.length; i += 2) {
+        const note = "Preparing icons · " + i + " of " + entries.length;
+        if (pending === id) progress(note);
+        if (viewing(id)) detail.querySelector(".coverage").textContent = note;
         await Promise.all(
-          entries.slice(i, i + 4).map(async ([k, url]) => {
+          entries.slice(i, i + 2).map(async ([k, url]) => {
             try {
               images[k] = (await raster(url)).split(",")[1];
             } catch {}
           }),
         );
+      }
     }
     if (!Object.keys(images).length)
       throw Error("No compatible icons were found. Your theme is unchanged.");
@@ -829,7 +853,7 @@ async function receivePack(data) {
     prepared.set(id, pack);
     if (prepared.size > 3) prepared.delete(prepared.keys().next().value);
     if (viewing(id)) paintIcons(pack.images, pack.files, true);
-    if (pending === id) installReady(id, pack);
+    if (pending === id) finishRead(id, pack);
     nextRead();
   } catch (e) {
     packError(e.message);
@@ -1050,7 +1074,7 @@ function paintIcons(original, files, raw = false) {
       " Explorer drives · " + selectedDisks;
 }
 function details(p) {
-  if (pending || controlsMode || restoring) return;
+  if (pending || restoring) return;
   const remote = !!p.key;
   const find = (q) => detail.querySelector(q);
   detail.dataset.id = p.id;
@@ -1081,6 +1105,7 @@ function details(p) {
     detail.close();
     if (!remote) edit(p);
   };
+  if (remote) find(".secondary").replaceWith(downloadButton(p));
   find(".confirm").textContent = native ? "Apply" : "Simulate Apply";
   find(".confirm").onclick = () => {
     detail.close();
@@ -1133,6 +1158,19 @@ function details(p) {
   if (pack) paintIcons(pack.images, pack.files, true);
   else readPack(p.id);
 }
+function downloadButton(p) {
+  const b = document.createElement("button");
+  b.className = "getPack";
+  b.dataset.pack = p.id;
+  b.disabled = state.saved.includes(p.id);
+  b.textContent = b.disabled ? "Saved" : "Download";
+  b.title = "Keep compatible icons in Downloaded without applying them";
+  b.onclick = () => {
+    detail.close();
+    startDownload(p, true);
+  };
+  return b;
+}
 function previewButton(el, p) {
   const b = document.createElement("button");
   b.className = "seePack";
@@ -1183,6 +1221,7 @@ function listing(p) {
   find("time").textContent = p.date;
   find(".meta").append(directButton(p));
   previewButton(el, p);
+  el.append(downloadButton(p));
   gallery.append(el);
 }
 function browseGrid() {
@@ -1480,7 +1519,7 @@ async function savePack() {
   }
 }
 async function applyPack(p, fill = false) {
-  if (pending || controlsMode || restoring) return;
+  if (pending || restoring) return;
   try {
     pending = p.id;
     progress("Applying " + p.name + "…");
@@ -1534,34 +1573,15 @@ function updateScope() {
   scopeButton.querySelector("span").textContent =
     count === keys.length ? "All icons" : count + " of " + keys.length;
 }
-let controlsMode = null,
-  restoring = false;
-function fallbackControls(mode) {
-  if (mode === "guide") guide.showModal();
-  else chooseIcons();
-}
-function launchControls(mode) {
-  if (controlsMode || pending || restoring) return;
-  if (!native) return fallbackControls(mode);
-  controlsMode = mode;
-  const mask = keys.reduce(
-    (bits, k, i) => (state.disabled?.includes(k) ? bits | (1 << i) : bits),
-    0,
-  );
-  post("controls", { mode, mask });
-}
+let restoring = false;
 function finishPicker(disabled) {
-  const mode = controlsMode;
-  controlsMode = null;
-  if (disabled === false) return fallbackControls(mode);
-  if (!Array.isArray(disabled)) return;
   state.disabled = disabled;
   persist();
   updateScope();
   feedback("Selection saved. Click Apply on a pack to use it.");
 }
 function chooseIcons() {
-  if (pending || controlsMode || restoring) return;
+  if (pending || restoring) return;
   choices.replaceChildren();
   keys.forEach((k, i) => {
     const label = document.createElement("label"),
@@ -1612,7 +1632,7 @@ function selectedImages(images) {
 }
 
 function restoreExplorer() {
-  if (pending || controlsMode || restoring) return;
+  if (pending || restoring) return;
   restoring = true;
   progress("Restoring icons…");
   post("undo");

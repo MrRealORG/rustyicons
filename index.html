@@ -402,6 +402,16 @@ body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
 .completePack{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:12px;cursor:pointer}
 .completePack input{margin:0;width:15px;height:15px;accent-color:#357ef1}
 .iconGrid .supplement{color:var(--blue)}
+#gallery .getPack{position:absolute;top:13px;left:87px;z-index:2;background:#101623dc;color:white;border:1px solid #ffffff26;font-size:11px;padding:5px 10px;border-radius:12px}
+#gallery .getPack:hover{background:#243554}
+.getPack:disabled{opacity:.8;cursor:default}
+.busy .getPack{pointer-events:none;opacity:.55}
+#guide,#scope{backdrop-filter:none;animation:none;transition:none;background:var(--panel)}
+#guide::backdrop,#scope::backdrop{backdrop-filter:none;background:#080b1266;animation:none}
+#guide{max-width:440px;padding:20px}
+main::-webkit-scrollbar{width:6px}
+main::-webkit-scrollbar-thumb{background:#9499a660;border-radius:6px}
+main::-webkit-scrollbar-button{display:none}
 </style>
 <div id="titlebar">
   <button id="brand" title="About Rusty Icons" aria-label="About Rusty Icons" onclick="about.showModal()"><!--LOGO--></button>
@@ -417,7 +427,7 @@ body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
 <main><header>
   <div><h1 id="heading">Icon Store</h1><small id="totals"></small></div>
   <div id="tools" role="group" aria-label="Icon tools">
-    <button id="scopeButton" onclick="launchControls('icons')" title="Choose which icons to change">
+    <button id="scopeButton" onclick="chooseIcons()" title="Choose which icons to change">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>
       <span>All icons</span>
     </button>
@@ -425,7 +435,7 @@ body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/></svg>
       <span id="folderCount">Folders</span>
     </button>
-    <button id="guideButton" aria-label="Guide" title="Guide" onclick="launchControls('guide')">
+    <button id="guideButton" aria-label="Guide" title="Guide" onclick="guide.showModal()">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M12 11v5m0-9v.5"/></svg>
       <span>Guide</span>
     </button>
@@ -486,7 +496,7 @@ body.busy :is(#tryApply,#tools button){pointer-events:none;opacity:.6}
 <div class="row optionbar"><button onclick="pick('all')">Select all</button><button onclick="pick('folders')">Folders only</button><button onclick="pick('none')">Clear</button></div>
 <div id="choices"></div><div class="row"><small>Applies to every pack</small><button class="action" id="saveChoice">Use icons</button></div></dialog>
 <dialog id="guide"><div class="row"><h2>Make it yours</h2><button onclick="guide.close()">Done</button></div>
-<div class="step"><b>1</b><div><strong>Find a look</strong><p>Search by pack, creator or tag. Click a heart to keep a favorite.</p></div></div>
+<div class="step"><b>1</b><div><strong>Find a look</strong><p>Preview a pack to check coverage. Download saves compatible icons for later without changing your theme.</p></div></div>
 <div class="step"><b>2</b><div><strong>Choose your icons</strong><p>Open All icons and uncheck anything you want to leave out. Click Apply on a pack to update supported Explorer icons.</p></div></div>
 <div class="step"><b>3</b><div><strong>Connect Rusty Files once</strong><p>Under Appearance → File and folder icons, choose RustyIcons. If cached, select Windows and then RustyIcons. Use Folders to choose extra Explorer folders.</p></div></div>
 <div class="step"><b>4</b><div><strong>Go back anytime</strong><p>Restore undoes Explorer changes and removes the generated pack. Select Windows in Rusty Files to switch back. Your library stays saved.</p></div></div>

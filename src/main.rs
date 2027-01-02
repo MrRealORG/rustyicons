@@ -1,6 +1,5 @@
 #![windows_subsystem = "windows"]
 mod catalog;
-mod controls;
 mod download;
 mod format;
 mod shell;
@@ -31,7 +30,12 @@ fn appearance(path: &PathBuf) -> Value {
 }
 fn configure(h: isize, v: &Value, attached: &mut bool) {
     let dark = v["theme"] != "light";
-    let glass = v["material"] == "glass";
+    // Windows 10 uses the solid WebView background without desktop capture.
+    let supported = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .and_then(|k| k.get_value::<String, _>("CurrentBuildNumber"))
+        .ok().and_then(|s| s.parse::<u32>().ok()).is_some_and(|build| build >= 22000);
+    let glass = supported && v["material"] == "glass";
     if !glass && *attached {
         rf_glass::detach(h);
         *attached = false
@@ -76,7 +80,7 @@ fn main() {
             Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW},
             core::HSTRING,
         };
-        if !env::args().any(|a| matches!(a.as_str(), "--uninstall" | "--controls")) {
+        if !env::args().any(|a| matches!(a.as_str(), "--uninstall")) {
             unsafe {
                 let _ = MessageBoxW(
                     None,
@@ -171,27 +175,35 @@ fn change_icons(
             }
             Ok("Restored Explorer icons. Select Windows in Rusty Files.".into())
         }
-        Some("install") => {
+        Some("cache" | "install") => {
             let id = msg["data"]["id"]
                 .as_str()
                 .context("Missing pack ID")?
                 .parse::<u64>()?;
 
             let png = &msg["data"]["images"];
-            let enabled = msg["data"]["enabled"].as_array().context("Select icons")?;
-            // One-off fallback art must not become part of the saved community pack.
-            let mut subset = png.clone();
-            if let Some(extras) = msg["data"]["extras"].as_object() {
-                let dest = subset.as_object_mut().context("Expected icons")?;
-                for (name, value) in extras {
-                    dest.entry(name.clone()).or_insert_with(|| value.clone());
+            let note = if msg["op"] == "cache" {
+                let icons = png.as_object().context("Expected icons")?;
+                ensure!(!icons.is_empty() && icons.iter().all(|(k,v)| {
+                    download::ALLOWED.contains(&k.as_str()) && v.as_str().is_some_and(|s| s.starts_with("iVBORw0KGgo"))
+                }), "Invalid pack images");
+                String::from("Saved to Downloaded. Icons unchanged.")
+            } else {
+                let enabled = msg["data"]["enabled"].as_array().context("Select icons")?;
+                // One-off fallback art must not become part of the saved community pack.
+                let mut subset = png.clone();
+                if let Some(extras) = msg["data"]["extras"].as_object() {
+                    let dest = subset.as_object_mut().context("Expected icons")?;
+                    for (name, value) in extras {
+                        dest.entry(name.clone()).or_insert_with(|| value.clone());
+                    }
                 }
-            }
-            subset
-                .as_object_mut()
-                .context("Expected icons")?
-                .retain(|key, _| enabled.iter().any(|n| n.as_str() == Some(key.as_str())));
-            let note = shell::apply(root, theme, &subset, picked, &drives)?;
+                subset
+                    .as_object_mut()
+                    .context("Expected icons")?
+                    .retain(|key, _| enabled.iter().any(|n| n.as_str() == Some(key.as_str())));
+                shell::apply(root, theme, &subset, picked, &drives)?
+            };
             let temp = packs.join(format!("{id}.tmp"));
             let saved = json!({"png":png,"files":msg["data"]["files"].as_u64(),"revision":msg["data"]["revision"].as_str()});
             fs::write(&temp, serde_json::to_vec(&saved)?)?;
@@ -259,9 +271,6 @@ fn run() -> Result<()> {
                 .unwrap_or(&root)
                 .join("look.json")
         });
-    if env::args().nth(1).as_deref() == Some("--controls") {
-        return controls::open(root, look).map_err(anyhow::Error::msg);
-    }
     let instance = fs::File::create(root.join("session.lock"))?;
     instance
         .try_lock()
@@ -302,8 +311,6 @@ fn run() -> Result<()> {
     let mut editing: Option<std::thread::JoinHandle<(bool, Result<String>)>> = None;
     let mut queued_save = None;
     let mut picked = shell::picked(&root);
-    let mut picker: Option<std::process::Child> = None;
-    let selection = root.join("selection.json");
     let packs = root.join("packs");
     fs::create_dir_all(&packs)?;
     let (tx, rx) = std::sync::mpsc::channel::<Result<Value>>();
@@ -356,20 +363,12 @@ fn run() -> Result<()> {
                 if let Some(writer) = editing.take() {
                     let _ = writer.join();
                 }
-                if let Some(mut child) = picker.take() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
                 rf_glass::detach(hwnd);
                 *flow = ControlFlow::Exit
             }
             Event::UserEvent(s) if s == "close" => {
                 if let Some(writer) = editing.take() {
                     let _ = writer.join();
-                }
-                if let Some(mut child) = picker.take() {
-                    let _ = child.kill();
-                    let _ = child.wait();
                 }
                 rf_glass::detach(hwnd);
                 *flow = ControlFlow::Exit;
@@ -388,25 +387,6 @@ fn run() -> Result<()> {
                 }
             }
             Event::UserEvent(s) if s == "tick" => {
-                if let Some(child) = picker.as_mut() {
-                    if let Ok(Some(exit)) = child.try_wait() {
-                        picker = None;
-                        let result = if exit.success() {
-                            fs::read(&selection)
-                                .ok()
-                                .and_then(|bytes| {
-                                    serde_json::from_slice::<Vec<String>>(&bytes).ok()
-                                })
-                                .filter(|v| {
-                                    v.iter().all(|k| download::ALLOWED.contains(&k.as_str()))
-                                })
-                                .map_or(Value::Null, |v| json!(v))
-                        } else {
-                            json!(false)
-                        };
-                        let _ = web.evaluate_script(&format!("finishPicker({result})"));
-                    }
-                }
                 let v = appearance(&look);
                 if v != old {
                     configure(hwnd, &v, &mut attached);
@@ -441,7 +421,7 @@ fn run() -> Result<()> {
                         picked.clear();
                     }
                     let note = result.unwrap_or_else(|e| {
-                        format!("Could not finish: {e}. Use Restore for partial changes.")
+                        format!("Could not finish: {e}")
                     });
                     let _ = web.evaluate_script(&format!("feedback({},{ok})", json!(note)));
                     if let Some(save) = queued_save.take() {
@@ -512,30 +492,6 @@ fn run() -> Result<()> {
                             ))?;
                             Ok(String::new())
                         }
-                        Some("controls") => {
-                            if picker.is_none() {
-                                let mask = msg["data"]["mask"].as_u64().unwrap_or_default();
-                                let mode = if msg["data"]["mode"] == "guide" {
-                                    "guide"
-                                } else {
-                                    "icons"
-                                };
-                                if selection.exists() {
-                                    fs::remove_file(&selection)?;
-                                }
-                                picker = std::process::Command::new(env::current_exe()?)
-                                    .env("RUSTYFILES_LOOK", &look)
-                                    .arg("--controls")
-                                    .arg(mask.to_string())
-                                    .arg(mode)
-                                    .spawn()
-                                    .ok();
-                                if picker.is_none() {
-                                    web.evaluate_script("finishPicker(false)")?;
-                                }
-                            }
-                            Ok(String::new())
-                        }
                         Some("download") => {
                             let id = msg["data"]
                                 .as_str()
@@ -569,7 +525,7 @@ fn run() -> Result<()> {
                             }
                             Ok(String::new())
                         }
-                        Some("install" | "apply" | "undo" | "refresh-icons") => {
+                        Some("cache" | "install" | "apply" | "undo" | "refresh-icons") => {
                             if editing.is_some() {
                                 return Ok(String::new());
                             }
@@ -670,7 +626,7 @@ fn run() -> Result<()> {
                 let result = run();
                 let ok = result.is_ok();
                 let note = result.unwrap_or_else(|e| {
-                    format!("Could not finish: {e}. Use Restore for partial changes.")
+                    format!("Could not finish: {e}")
                 });
                 if !note.is_empty() {
                     let _ = web.evaluate_script(&format!("feedback({},{ok})", json!(note)));

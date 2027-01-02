@@ -1,11 +1,10 @@
 [package]
 name="rustyicons"
-version="0.8.0"
+version="0.8.1"
 edition="2024"
 license="MIT"
 [dependencies]
 rf-glass={path="rf-glass"}
-rust-glass="=0.5.1"
 tao="0.34"
 wry="0.53"
 winreg="0.55"
