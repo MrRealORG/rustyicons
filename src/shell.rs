@@ -342,6 +342,7 @@ fn restore_folder(j: &Path, d: PathBuf) -> Result<()> {
     Ok(())
 }
 pub fn undo(root: &Path) -> Result<()> {
+    undo_shortcuts(root)?;
     restore_previous(root, None)
 }
 fn restore_previous(root: &Path, mut report: Option<&mut Vec<String>>) -> Result<()> {
@@ -639,4 +640,186 @@ mod tests {
         fs::remove_dir(root)?;
         Ok(())
     }
+}
+
+// Keep the target in native code. Web content can choose artwork but never a path.
+pub fn choose_app(hwnd: isize) -> Result<Option<PathBuf>> {
+    use windows::Win32::{
+        Foundation::{ERROR_CANCELLED, HWND},
+        System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+    };
+    unsafe {
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        d.SetOptions(
+            d.GetOptions()?
+                | FOS_NODEREFERENCELINKS
+                | FOS_FILEMUSTEXIST
+                | FOS_FORCEFILESYSTEM
+                | FOS_DONTADDTORECENT,
+        )?;
+        d.SetTitle(&HSTRING::from(
+            "Choose a shortcut (.lnk) to edit, or an app (.exe) for a new desktop shortcut",
+        ))?;
+        if let Err(e) = d.Show(Some(HWND(hwnd as _))) {
+            if e.code() == ERROR_CANCELLED.to_hresult() {
+                return Ok(None);
+            }
+            return Err(e.into());
+        }
+        let ptr = d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+        let path = ptr.to_string();
+        CoTaskMemFree(Some(ptr.0.cast()));
+        let path = PathBuf::from(path?);
+        ensure!(
+            path.is_file() && path.to_string_lossy().as_bytes().get(1) == Some(&b':'),
+            "Choose a local app or shortcut"
+        );
+        attrs(&path)?;
+        Ok(Some(path))
+    }
+}
+
+pub fn shortcut(root: &Path, path: &Path, png: &str) -> Result<String> {
+    use windows::{
+        Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ},
+        core::Interface,
+    };
+    let ext = path
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    ensure!(ext == "lnk" || ext == "exe", "Choose a .lnk or .exe file");
+    ensure!(png.len() < 2000000, "Icon too large");
+    let bytes = ico(&B64.decode(png)?)?;
+    let dir = root.join("shortcuts");
+    fs::create_dir_all(&dir)?;
+    let target = if ext == "exe" {
+        let dest = folder(&FOLDERID_Desktop)?.join(format!(
+            "{} · Rusty Icons.lnk",
+            path.file_stem().unwrap().to_string_lossy()
+        ));
+        ensure!(
+            !dest.try_exists()?,
+            "Shortcut exists. Choose the .lnk to edit it."
+        );
+        dest
+    } else {
+        path.to_owned()
+    };
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let art = dir.join(format!("{stamp}.ico"));
+    let temp = dir.join(format!("{stamp}.lnk"));
+    let record = dir.join(format!("{stamp}.json"));
+    let before = if ext == "lnk" {
+        ensure!(path.metadata()?.len() < 1024 * 1024, "Shortcut too large");
+        Some(fs::read(path)?)
+    } else {
+        None
+    };
+    fs::write(&art, bytes)?;
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        let file: IPersistFile = link.cast()?;
+        let source = HSTRING::from(path.as_os_str());
+        if before.is_some() {
+            file.Load(&source, STGM_READ)?
+        } else {
+            link.SetPath(&source)?;
+            link.SetWorkingDirectory(&HSTRING::from(path.parent().unwrap().as_os_str()))?;
+        }
+        link.SetIconLocation(&HSTRING::from(art.as_os_str()), 0)?;
+        file.Save(&HSTRING::from(temp.as_os_str()), true)?;
+    }
+    let after = fs::read(&temp)?;
+    fs::remove_file(temp)?;
+    if let Some(old) = &before {
+        ensure!(fs::read(&target)? == *old, "Shortcut changed. Try again.");
+    }
+    archive(
+        &record,
+        json!({"path":target,"before":before.as_ref().map(|v|B64.encode(v)),"after":B64.encode(&after)}),
+    )?;
+    if let Err(err) = write_shortcut(&target, &after, before.as_deref()) {
+        let _ = fs::remove_file(record);
+        let _ = fs::remove_file(art);
+        return Err(err);
+    }
+    refresh_folder(target.parent().unwrap());
+    notify();
+    Ok(format!("Shortcut saved · {}", target.display()))
+}
+
+pub fn undo_shortcuts(root: &Path) -> Result<String> {
+    let (mut count, mut skipped) = (0, 0);
+    let dir = root.join("shortcuts");
+    if !dir.try_exists()? {
+        return Ok("No app icons to restore.".into());
+    }
+    let mut files = fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
+    files.sort_by_key(|e| std::cmp::Reverse(e.file_name()));
+    for f in files {
+        let p = f.path();
+        if !p.extension().is_some_and(|s| s == "json") {
+            continue;
+        }
+        let j: Value = serde_json::from_slice(&fs::read(&p)?)?;
+        let dest = PathBuf::from(j["path"].as_str().context("Missing shortcut")?);
+        ensure!(
+            dest.extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case("lnk")),
+            "Invalid shortcut"
+        );
+        if dest.try_exists()? {
+            attrs(&dest)?;
+            if dest.metadata()?.len() > 1024 * 1024 || B64.encode(fs::read(&dest)?) != j["after"] {
+                skipped += 1;
+                continue;
+            }
+            if let Some(old) = j["before"].as_str() {
+                write_shortcut(
+                    &dest,
+                    &B64.decode(old)?,
+                    Some(&B64.decode(j["after"].as_str().context("Missing backup")?)?),
+                )?
+            } else {
+                fs::remove_file(&dest)?
+            }
+            refresh_folder(dest.parent().unwrap());
+        } else if j["before"].is_string() {
+            skipped += 1;
+            continue;
+        }
+        count += 1;
+        fs::remove_file(&p)?;
+        let _ = fs::remove_file(p.with_extension("ico"));
+    }
+    notify();
+    Ok(format!(
+        "Restored {count} shortcut changes. Kept {skipped} backups for missing or edited shortcuts."
+    ))
+}
+
+fn write_shortcut(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<()> {
+    use std::io::Write;
+    let temp = path.with_extension(format!("rustyicons-{}.tmp", std::process::id()));
+    let mut file = fs::File::create_new(&temp)?;
+    let result = (|| -> Result<()> {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        if let Some(old) = expected {
+            attrs(path)?;
+            ensure!(fs::read(path)? == old, "Shortcut changed. Try again.");
+            fs::rename(&temp, path)?;
+        } else {
+            // Windows rename can overwrite a file created after the picker closed.
+            fs::hard_link(&temp, path)?;
+        }
+        Ok(())
+    })();
+    let _ = fs::remove_file(temp);
+    result
 }

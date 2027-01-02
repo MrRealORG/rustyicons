@@ -417,6 +417,14 @@ main::-webkit-scrollbar-button{display:none}
 #linkPrompt p{line-height:1.5;font-size:13px;color:var(--dim)}
 #linkPrompt .row{margin-top:20px;justify-content:space-between}
 #linkButton[hidden]{display:none}
+#appsPanel{width:min(450px,94vw)}
+#appsPanel p,#shareHelp{font-size:13px;line-height:1.5;color:var(--dim)}
+#appDesigns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+#appDesigns button{display:grid;justify-items:center;gap:7px;background:var(--edge);font-size:12px;border-radius:15px;padding:12px 5px}
+#appDesigns button[aria-pressed=true]{outline:2px solid var(--blue)}
+#chooseApp{width:100%}
+#authorBox{color:inherit;background:var(--edge);padding:9px;border:0;border-radius:10px;width:100%;margin:8px 0}
+@media(max-width:900px){#tools #appsButton span{display:none}#tools #appsButton{width:36px}}
 </style>
 <div id="titlebar">
   <button id="brand" title="About Rusty Icons" aria-label="About Rusty Icons" onclick="about.showModal()"><!--LOGO--></button>
@@ -440,6 +448,7 @@ main::-webkit-scrollbar-button{display:none}
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/></svg>
       <span id="folderCount">Folders</span>
     </button>
+    <button id="appsButton" onclick="openApps()" aria-label="App icons" title="App icons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 16 16 8M8 8h8v8"/></svg><span>Apps</span></button>
     <button id="guideButton" aria-label="Guide" title="Guide" onclick="guide.showModal()">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M12 11v5m0-9v.5"/></svg>
       <span>Guide</span>
@@ -518,12 +527,19 @@ main::-webkit-scrollbar-button{display:none}
   <button data-page="3" aria-keyshortcuts="Control+4" onclick="show(3)">Downloaded</button>
   <button id="addPack" aria-label="Upload" aria-haspopup="dialog" aria-keyshortcuts="Control+3" title="Upload or create an icon pack (Ctrl+3)" onclick="show(2)">+</button>
 </nav><div id="toast" role=status></div>
+<dialog id="appsPanel">
+<div class="row"><h2>App icons</h2><button onclick="appsPanel.close()">Done</button></div>
+<p>Pick a design or use your own picture.</p>
+<div id="appDesigns"></div>
+<div class="row"><img id="appArt" width="60" height="60" alt="Selected icon"><button class="muted" onclick="appFile.click()">Use image…</button><input type="file" id="appFile" hidden accept=".png,.ico,.webp,.svg,.jpg"></div>
+<p>Choose an existing Windows shortcut (.lnk) to change its icon, or an application (.exe) to create a separate desktop shortcut. Backups are automatic. Restore app icons leaves your folder theme alone. Taskbar pins and running apps may keep their original icons.</p>
+<button class="action" id="chooseApp">Choose shortcut or app…</button><button id="undoApps" style="color:#ff6879;width:100%;margin-top:10px">Restore app icons</button><p id="appNote" role="status"></p></dialog>
 <dialog id="editor"><div class="row"><h2>Pack studio</h2><button onclick="editor.close()">Close</button></div>
-<input id="titleBox" maxlength=40 type=text aria-label="Pack name" placeholder="Name your pack">
+<input id="authorBox" maxlength="36" placeholder="Creator name" aria-label="Creator name"><input id="titleBox" maxlength=40 type=text aria-label="Pack name" placeholder="Name your pack">
 <div class="row"><img id="thumb" alt="Thumbnail"><button class="muted" onclick="picture.click()">Set thumbnail</button><button class="muted" onclick="upload.click()">Import archive or icons</button></div>
 <div class="slots" id="slots"></div><div class="row"><button onclick="single.click()" class="muted">Replace icon</button><label>Hue <input type=range min=-180 max=180 id="hue"></label><button onclick="resetOne()">Reset</button></div>
-<p id="notice" role=status>Pick a slot to replace it. Uploads stay on this device.</p>
-<div class="row"><button onclick="exportPack()">Export ZIP</button><button class="action" onclick="savePack()">Save to Downloaded</button></div></dialog>
+<div id="shareHelp" hidden><p>Export a ZIP you have permission to share. Sign in to Pling, choose Full Icon Themes, add the tag <b>rustyfiles</b> and attach your ZIP and cover. After publication, click Refresh → Community to see your Pling name and download count.</p><button onclick="if(native)post('publish');else window.open('https://www.pling.com/product/add','_blank','noopener')">Open Pling upload ↗</button></div><p id="notice" role=status>Pick a slot to replace it. Uploads stay on this device.</p>
+<div class="row"><button onclick="exportPack()">Export ZIP</button><button id="sharePack" onclick="shareHelp.hidden=false;shareHelp.scrollIntoView({block:'nearest'})">Share…</button><button class="action" onclick="savePack()">Save to Downloaded</button></div></dialog>
 <input hidden type=file id=single accept=".png,.ico,.webp,.svg"><input hidden type=file multiple id=upload accept=".tar,.tar.gz,.tgz,.gz,.zip,.png,.ico,.webp,.svg"><input hidden type=file id=picture accept="image/png,image/jpeg,image/webp">
 <dialog id="about"><div class="row"><h2>Rusty Icons</h2><button onclick="about.close()">Close</button></div><p>GNOME Look, KDE Store and Pling share the Full Icon Themes catalog. Hot combines total downloads, community score and update recency. Counts refer to distinct creator accounts. Preview images load from Pling. Apply requests the chosen archive directly from the store and its download servers. No scripts are run. Refresh contacts the GNOME and KDE catalogs.</p><p>Apply installs the RustyIcons pack for Rusty Files and updates supported Explorer icons for this Windows account. Select RustyIcons once under Appearance → File and folder icons. Windows may cache or override icons.</p><p>Restore undoes Explorer changes and removes the generated theme. In Rusty Files pick Windows to return to the default. Favorites, imports and thumbnails stay on this PC.</p><p>Aurora by Rusty Icons · MIT. WhiteSur, Fluent and Tela by Vince Liuice · GPL v3. HyperGlass by Rusty Files · MIT. HyperGlass processes the desktop locally and can hide this window in screenshots.</p><button class="muted" onclick="post('browse')">Browse GNOME Look ↗</button></dialog>
 <script>/*ZIP*/</script><script>/*ASSETS*/</script><script>/*APP*/</script></html>

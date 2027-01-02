@@ -162,6 +162,7 @@ fn change_icons(
     drives.sort_unstable();
     drives.dedup();
     match msg["op"].as_str() {
+        Some("restore-apps") => shell::undo_shortcuts(root),
         Some("refresh-icons") => shell::refresh_icons(root, theme),
         Some("apply") => shell::apply(root, theme, &msg["data"], picked, &drives),
         Some("connect") => {
@@ -511,7 +512,7 @@ fn run() -> Result<()> {
                                             serde_json::from_slice::<Value>(&bytes).ok()
                                         }) {
                                             if data["png"].is_object() {
-                                                if data["revision"]==revision {return Ok(json!({"id":id.to_string(),"png":data["png"],"files":data["files"]}));}
+                                                if msg["saved"]==true || data["revision"]==revision {return Ok(json!({"id":id.to_string(),"png":data["png"],"files":data["files"]}));}
                                             }else if data.as_object().is_some_and(|o| !o.is_empty() && o.values().all(Value::is_string)) {
                                                 return Ok(json!({"id":id.to_string(),"png":data}));
                                             }
@@ -527,7 +528,7 @@ fn run() -> Result<()> {
                             }
                             Ok(String::new())
                         }
-                        Some("connect" | "cache" | "install" | "apply" | "undo" | "refresh-icons") => {
+                        Some("restore-apps" | "connect" | "cache" | "install" | "apply" | "undo" | "refresh-icons") => {
                             if editing.is_some() {
                                 return Ok(String::new());
                             }
@@ -564,6 +565,16 @@ fn run() -> Result<()> {
                                     })?,
                             );
                             Ok(String::new())
+                        }
+                        Some("publish") => {
+                            open_store("https://www.pling.com/product/add")?;
+                            Ok(String::new())
+                        }
+                        Some("shortcut") => {
+                            let png=msg["data"].as_str().context("Choose artwork")?;
+                            let Some(path)=shell::choose_app(hwnd)? else {return Ok("Cancelled".into())};
+                            let _guard=lock()?;
+                            shell::shortcut(&root,&path,png)
                         }
                         Some("store") => {
                             let id = msg["data"]["id"].as_str().unwrap_or("").parse::<u64>()?;
@@ -602,7 +613,12 @@ fn run() -> Result<()> {
                                 .and_then(|b| serde_json::from_slice(&b).ok())
                                 .unwrap_or(Value::Null);
                             web.evaluate_script(&format!(
-                                "loadState({state});setLook({old},{})",
+                                "loadState({state},{});setLook({old},{})",
+                                json!(fs::read_dir(&packs)?.flatten().filter_map(|f|{
+                                    let p=f.path();
+                                    if p.extension()?.to_str()? != "json"{return None}
+                                    Some(format!("ocs:{}",p.file_stem()?.to_str()?.parse::<u64>().ok()?))
+                                }).collect::<Vec<_>>()),
                                 status.unwrap_or(false)
                             ))?;
                             Ok(String::new())

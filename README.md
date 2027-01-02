@@ -1,10 +1,22 @@
-# Rusty Icons 0.8.2 • Windows x64 experimental build
+# Rusty Icons 0.9.0 • Windows x64 experimental build
 
 Targets Windows 10 and 11 x64, Microsoft Edge WebView2 Runtime, and a current Rusty Files build with local add-on support. Unsigned development build, cross-compiled on Linux. Test in a disposable Windows account before using it on your usual profile. No administrator access required.
 
 **Click Apply on a pack.** Rusty Icons fetches compatible icons, prepares them for Windows, installs the Rusty Files theme, and changes supported Explorer icons. No browser or manual archive handling is needed for supported packs. The first Rusty Files selection is described below.
 
 ![Explore in Rusty Icons](Explore.png)
+
+## App shortcuts and automatic backups
+
+Open **Apps**, select one of six designs or **Use image**, then **Choose shortcut or app**. Choose a local Windows .lnk file to update that shortcut. Choosing a local .exe creates a new desktop shortcut with a separate name. You can use any local desktop program, including rustyfiles or explorer.exe. Windows Store app IDs, websites, taskbar pins and icons inside running programs are outside this feature. Choose only shortcuts you trust.
+
+The app saves the original shortcut and a copy of the applied version under %LOCALAPPDATA%\RustyIcons\shortcuts. **Apps → Restore app icons** reverses changes in order and removes generated shortcuts if unchanged. Edited or moved shortcuts keep their backups. Move a shortcut back to its original path before restoring. Full Restore and uninstall also attempt to undo shortcut changes. Generated shortcut files need a desktop volume supporting hard links.
+
+## Community packs
+
+Use **+** to import or create a pack. Enter a creator name and save to place it at the top of Downloaded. Downloaded also checks the local pack cache, including cached packs no longer in the current feed.
+
+To publish, use Export ZIP and Share. Sign in to Pling in the browser. Select Full Icon Themes, include the tag rustyfiles, attach the ZIP and a preview you have rights to share, and publish. Nothing is uploaded automatically. After the store indexes the listing, Refresh loads it under Community and prioritizes it in Hot. The public byline and download count come from the store. Counts measure downloads, not unique people. Tags are self-reported and do not indicate endorsement.
 
 ## Preview a pack
 
@@ -29,7 +41,7 @@ Use **All icons** to pick individual items or choose **Folders only**. Save your
 
 ## Install with the local catalog
 
-1. Extract the outer download. Keep the inner rustyicons-0.8.2-x64.zip intact. Exit Rusty Files completely.
+1. Extract the outer download. Keep the inner rustyicons-0.9.0-x64.zip intact. Exit Rusty Files completely.
 2. Open PowerShell in the extracted folder. Run the following with the location of your Rusty Files executable.
 
        .\Open-Addons.ps1 -RustyFiles "C:\path\to\rustyfiles.exe"

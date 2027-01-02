@@ -345,6 +345,63 @@ function refreshIcons() {
   progress("Refreshing Windows icons…");
   post("refresh-icons");
 }
+function openApps() {
+  if(pending || restoring) return;
+  appNote.textContent="";
+  appDesigns.replaceChildren();
+  const designs=[
+    ["Discord","D","#a6aeff","#5057dc"],["Firefox","F","#ffbc55","#c42b78"],
+    ["Chrome","C","#61d896","#2369d7"],["Edge","E","#6cf1d0","#105da8"],
+    ["Explorer","▰","#ffdc79","#e58921"],["Rusty Files","R","#ff956e","#ad2c43"]
+  ];
+  for(const [name,letter,top,bottom] of designs){
+    const b=document.createElement("button"), img=new Image(48,48);
+    const c=document.createElement("canvas");c.width=c.height=256;
+    const ctx=c.getContext("2d"),g=ctx.createLinearGradient(40,0,195,250);
+    g.addColorStop(0,top);g.addColorStop(1,bottom);
+    ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(8,8,240,240,60);ctx.fill();
+    const symbols={
+      D:"M69 62H187Q206 62 206 82V151Q206 174 184 174H121L76 203V174H69Q49 174 49 151V82Q49 62 69 62Z M86 118a13 13 0 1 0 26 0a13 13 0 1 0 -26 0 M144 118a13 13 0 1 0 26 0a13 13 0 1 0 -26 0",
+      F:"M129 38Q194 83 195 141A68 68 0 1 1 59 141Q57 109 88 74Q85 105 107 117Q144 90 129 38Z M127 128Q98 159 104 174A26 26 0 0 0 154 165Q155 149 127 128",
+      C:"M128 43A85 85 0 1 1 127.9 43Z M128 67A61 61 0 1 0 128.1 67Z M128 96A32 32 0 1 1 127.9 96Z",
+      E:"M40 148Q84 41 153 85Q185 105 178 132Q148 93 108 126Q63 161 119 193Q156 212 206 173Q160 242 91 205Q48 184 40 148Z M46 118Q68 24 156 48Q233 70 202 154L117 154Q129 130 186 148Q211 91 153 69Q99 49 46 118",
+      "▰":"M43 93V78Q43 62 59 62H103L127 84H194Q213 84 213 104H43Z M43 118H213V175Q213 194 194 194H62Q43 194 43 175Z M138 142H186V157H138Z",
+      R:"M43 106V76Q43 58 61 58H104L128 82H195Q213 82 213 102V106Z M43 119H213V178Q213 196 195 196H61Q43 196 43 178Z M128 121L139 147L166 157L139 166L128 192L117 166L90 157L117 147Z"
+    };
+    ctx.shadowColor="#1324504d";ctx.shadowBlur=13;ctx.shadowOffsetY=7;
+    ctx.fillStyle="white";ctx.fill(new Path2D(symbols[letter]),"evenodd");
+    img.src=c.toDataURL();
+    b.append(img,document.createTextNode(name));
+    b.onclick=()=>{
+      for(const el of appDesigns.children)el.setAttribute("aria-pressed",String(el===b));
+      appArt.src=img.src;
+    };
+    appDesigns.append(b);
+  }
+  appDesigns.lastChild.click();
+  appsPanel.showModal();
+}
+appFile.onchange=async()=>{
+  if(!appFile.files.length)return;
+  try{
+    appArt.src=await read(appFile.files[0]);
+    for(const b of appDesigns.children)b.setAttribute("aria-pressed","false");
+  }catch(e){appNote.textContent=e.message}
+  appFile.value="";
+};
+undoApps.onclick=()=>{
+  if(!native){appNote.textContent="Restore is available in the Windows app.";return}
+  appsPanel.close();
+  restoring=true;
+  progress("Restoring app icons…");
+  post("restore-apps");
+};
+chooseApp.onclick=async()=>{
+  if(!native){appNote.textContent="Choose shortcuts in the Windows app.";return}
+  const image=await raster(appArt.src);
+  appsPanel.close();
+  post("shortcut",image.split(",")[1]);
+};
 function openFolders() {
   if (pending || restoring) return;
   if (native) {
@@ -437,7 +494,7 @@ function post(op, data) {
       : undefined;
     const revision =
       op === "download" ? catalog.find((p) => p.key === data)?.date : undefined;
-    window.ipc.postMessage(JSON.stringify({ op, data, drives, revision }));
+    window.ipc.postMessage(JSON.stringify({ op, data, drives, revision, saved: op==="download" && state.saved.includes("ocs:"+data) }));
   } else if (op === "browse")
     window.open(
       "https://www.gnome-look.org/browse?cat=132&ord=latest",
@@ -468,6 +525,8 @@ function feedback(msg, ok = true) {
         b.textContent = "Saved";
         b.disabled = true;
       }
+    const source=catalog.find(p=>p.id===pending);
+    if(source) (state.savedInfo??={})[pending]=source;
     if (!saveOnly) markApplied(msg);
     persist();
   }
@@ -970,6 +1029,7 @@ function acceptCatalog(data, manual) {
         comments,
         date,
         thumb,
+        community: /\brusty[ -]?files\b/i.test(tags+" "+file+" "+name),
         tags,
         file,
         hot:
@@ -1023,6 +1083,7 @@ function art(img, p, large = false) {
   img.loading = priority ? "eager" : "lazy";
   img.fetchPriority = priority ? "high" : "low";
   const full = p.thumb || "";
+  if (!full) { img.hidden=true; img.parentElement.classList.add("missing"); return; }
   const small = full.replace("/cache/770x540-4/", "/cache/360x240-4/");
   img.decoding = "async";
   img.alt = p.name;
@@ -1240,7 +1301,7 @@ function listing(p) {
   find(".name").title = p.name;
   find(".name").onclick = find(".cover").onclick = () => details(p);
   const handle = document.createElement("span");
-  handle.textContent = p.author;
+  handle.textContent = p.community ? "By "+p.author+" · Rusty Files" : p.author;
   find(".by").append(handle);
   find(".by").title = "View " + p.count + " packs by " + p.author;
   find(".by").onclick = () => authorView(p);
@@ -1272,6 +1333,7 @@ function browseGrid() {
     "Top rated": (a, b) => b.score - a.score || b.downloads - a.downloads,
   };
   filtered = catalog
+    .filter(p=>page!==0 || ranking!=="Community" || p.community)
     .filter((p) =>
       page === 1
         ? state.fav.includes(p.id)
@@ -1282,7 +1344,7 @@ function browseGrid() {
     .sort((a, b) => {
       const exact = (p) =>
         !page && q && p.name.trim().toLowerCase() === q ? 1 : 0;
-      return exact(b) - exact(a) || (sorters[ranking] || sorters.Hot)(a, b);
+      return exact(b) - exact(a) || (!page && ranking==="Hot" && !q && Number(b.community)-Number(a.community)) || (sorters[ranking] || sorters.Hot)(a, b);
     });
   if (!page)
     matchCount.textContent = q ? number(filtered.length) + " results" : "";
@@ -1292,7 +1354,9 @@ function browseGrid() {
     "Show more  ·  " + number(Math.max(0, filtered.length - limit)) + " left";
   if (!filtered.length && !page)
     gallery.innerHTML =
-      '<div id="empty">No matches. Try a different title, creator or tag.</div>';
+      ranking==="Community" && !q
+        ? '<div id="empty">No Rusty Files packs in this snapshot. Refresh or share yours.<button class="action" onclick="edit(null);sharePack.click()">Create a pack</button></div>'
+        : '<div id="empty">No matches. Try a different title, creator or tag.</div>';
 }
 more.onclick = () => {
   const start = limit;
@@ -1310,6 +1374,7 @@ query.oninput = () => {
 };
 for (const name of [
   "Hot",
+  "Community",
   "Latest",
   "Most downloaded",
   "Top rated",
@@ -1325,7 +1390,7 @@ for (const name of [
   button.onclick = () => {
     ranking = name;
     limit = 18;
-    if (name === "Installed") {
+    if (name === "Installed" || name === "Community") {
       query.value = "";
       creatorFilter = "";
     }
@@ -1341,8 +1406,9 @@ sync.onclick = () => {
 };
 sync.hidden = !native;
 
-function loadState(s) {
+function loadState(s, disk) {
   if (s) state = s;
+  if (Array.isArray(disk)) state.saved=[...new Set([...disk,...state.saved.filter(id=>!id.startsWith("ocs:"))])];
   // Preserve a custom selection from the 22-slot release.
   if (!state.scopeVersion && state.disabled?.length)
     state.disabled = [...new Set([...state.disabled, ...keys.slice(22)])];
@@ -1415,8 +1481,12 @@ function show(n) {
   }
   if (n === 1) browseGrid();
   if (n === 3)
-    for (const p of catalog) if (state.saved.includes(p.id)) listing(p);
-  const list = [...builtin, ...state.local].filter(
+    for (const id of [...state.saved].reverse()) if(id.startsWith("ocs:")){
+      const key=id.slice(4);
+      listing(catalog.find(p=>p.id===id) || state.savedInfo?.[id] ||
+        {key,id,name:"Saved pack "+key,author:"Local cache",count:1,date:"",downloads:0,score:0,thumb:"",tags:""});
+    }
+  const list = [...state.local, ...builtin].filter(
     (p) =>
       !n || (n === 1 ? state.fav.includes(p.id) : state.saved.includes(p.id)),
   );
@@ -1461,7 +1531,10 @@ function show(n) {
     heart.onclick = () => toggle(p.id);
     action.onclick = () => applyPack(p);
     previewButton(el, p);
-    gallery.append(el);
+    if(n===3 && state.local.includes(p)){
+      el.querySelector("small").textContent+=" · By "+(p.author||"You")+" · Rusty Files";
+      gallery.insertBefore(el,gallery.children[state.local.indexOf(p)]||null);
+    }else gallery.append(el);
   }
 }
 function edit(p) {
@@ -1474,6 +1547,8 @@ function edit(p) {
     keys.forEach((k, i) => {
       if (p.images[k]) custom[i] = p.images[k];
     });
+  shareHelp.hidden=true;
+  authorBox.value=p?.author||state.creator||"";
   titleBox.value = p ? (builtin.includes(p) ? p.name + " Remix" : p.name) : "";
   thumb.src = p?.thumb || builtin[2].thumb;
   notice.textContent = "Choose a slot to replace its icon, or import a pack.";
@@ -1538,6 +1613,7 @@ async function collect() {
   if (!Object.keys(images).length) throw Error("Add an icon first.");
   return {
     images,
+    author: authorBox.value.trim()||"You",
     name: titleBox.value.trim() || "My icons",
     thumb: thumb.src,
     id: editing && !builtin.includes(editing) ? editing.id : String(Date.now()),
@@ -1547,6 +1623,7 @@ async function collect() {
 async function savePack() {
   try {
     let p = await collect();
+    state.creator=p.author;
     state.local = [p, ...state.local.filter((x) => x.id !== p.id)];
     if (!state.saved.includes(p.id)) state.saved.push(p.id);
     persist();
@@ -1583,6 +1660,7 @@ async function exportPack() {
     const p = await collect(),
       z = new JSZip(),
       dir = z.folder(p.name.replace(/[^A-Za-z0-9_-]/g, "_"));
+    dir.file("RustyFiles.txt",p.name+"\nBy "+p.author+"\nMade with Rusty Icons for Rusty Files\n");
     dir.file(
       "index.theme",
       "[Icon Theme]\nName=" +
@@ -1601,7 +1679,7 @@ async function exportPack() {
       for (const [k, v] of Object.entries(packs[p.origin].icons))
         dir.file("source/" + k + ".svg", v.split(",")[1], { base64: true });
     }
-    download(await z.generateAsync({ type: "blob" }), "RustyIcons.zip");
+    download(await z.generateAsync({ type: "blob" }), "RustyFiles-"+p.name.replace(/[^a-zA-Z0-9_-]/g,"-")+".zip");
   } catch (e) {
     notice.textContent = e.message;
   }
